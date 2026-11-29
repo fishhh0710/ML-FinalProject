@@ -1,8 +1,8 @@
 """把每局的原始事件轉成三份訓練／評估資料表（欄位定義見 training/README.md）。
 
   flip_events.csv       一列 = 一次翻牌觀測（保留原始欄位，加 session_id、event_id、時間來源）
-  round_summary.csv     一列 = 一個回合：情境① 的停頓時間、情境② 的已知配對機會
-  behavior_windows.csv  一列 = 連續 N 個有效回合（預設 4）：情境② 的視窗統計與規則基準
+  round_summary.csv     一列 = 一個回合：情境① 停頓時間、情境② 已知配對機會、情境③ 重複翻格
+  behavior_windows.csv  一列 = 連續 N 個有效回合（預設 4）：情境②③ 的視窗統計、情境② 規則基準
 
 每一局是一個資料夾，裡面要有：
   timeline.csv            hand_tracking.py --timeline 或 sim_game 的事件
@@ -16,6 +16,7 @@
 import argparse
 import csv
 import json
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -32,6 +33,8 @@ ROUND_COLUMNS = [
     # 情境② 已揭露資訊
     "first_is_new", "second_is_new", "known_partner_slot_before_second",
     "used_known_partner", "repeated_known_miss",
+    # 情境③ 一直翻同一張／同一區
+    "first_slot_prev_flips", "second_slot_prev_flips", "repeats_prev_round",
     # 指認策略
     "point_count", "point_dwell_s", "pointed_second_before_flip",
     # 進度
@@ -42,7 +45,9 @@ ROUND_COLUMNS = [
 WINDOW_COLUMNS = [
     "session_id", "player", "window_id", "start_round_id", "end_round_id", "n_rounds",
     "known_opportunities", "used_known", "skipped_known", "repeated_known_misses",
-    "new_card_flips", "matches", "rule_flag", "window_label", "label_source",
+    "new_card_flips", "matches", "rule_flag",
+    "distinct_slots", "max_slot_repeat", "flip_spread", "unseen_available",
+    "window_label", "label_source",
 ]
 POINT_BEFORE_FLIP_S = 1.0
 
@@ -141,6 +146,7 @@ def summarize_rounds(session_id, meta, rounds, points, labels, annotations):
     n_cards = meta.get("rows", 2) * meta.get("cols", 4)
     simulated = str(meta.get("source", "")).startswith("sim_game")
     revealed, matched, rows = {}, set(), []
+    flip_counts, prev_slots = Counter(), set()  # 情境③：各格被翻過幾次、上一回合翻的格
     prev_end = float("-inf")  # 上一回合結束；之後的指尖停留算這一回合（含翻第一張前）
     for r in rounds:
         a, b = r.first, r.second
@@ -159,6 +165,12 @@ def summarize_rounds(session_id, meta, rounds, points, labels, annotations):
         revealed[a.slot], revealed[b.slot] = kind_of(a.card), kind_of(b.card)
         if r.matched:
             matched.update((a.slot, b.slot))
+
+        # 情境③：這兩格之前被翻過幾次、和上一回合重複幾格
+        prev_flips = (flip_counts[a.slot], flip_counts[b.slot])
+        repeats_prev = len({a.slot, b.slot} & prev_slots)
+        flip_counts.update((a.slot, b.slot))
+        prev_slots = {a.slot, b.slot}
 
         # 情境①：第一張看得到 → 開始翻第二張
         note = annotations.get(r.number, {})
@@ -191,6 +203,8 @@ def summarize_rounds(session_id, meta, rounds, points, labels, annotations):
             "first_is_new": int(first_new), "second_is_new": int(second_new),
             "known_partner_slot_before_second": partner, "used_known_partner": used,
             "repeated_known_miss": repeated_miss,
+            "first_slot_prev_flips": prev_flips[0], "second_slot_prev_flips": prev_flips[1],
+            "repeats_prev_round": repeats_prev,
             "point_count": len(in_round), "point_dwell_s": sum(p[2] for p in in_round),
             "pointed_second_before_flip": int(any(
                 p[1] == b.slot and b.time_s - POINT_BEFORE_FLIP_S <= p[0] <= b.time_s
@@ -203,6 +217,15 @@ def summarize_rounds(session_id, meta, rounds, points, labels, annotations):
 
 
 # ── 回合表 → 四回合視窗 ──
+def flip_spread(slots, rows, cols):
+    """翻過的格位散多開：兩兩格子距離（切比雪夫）的平均 ÷ 盤面最大距離，0 = 全在同一格。"""
+    pos = [divmod(int(s[1:]) - 1, cols) for s in slots]
+    pairs = [(p, q) for i, p in enumerate(pos) for q in pos[i + 1:]]
+    farthest = max(rows - 1, cols - 1) or 1
+    dists = [max(abs(p[0] - q[0]), abs(p[1] - q[1])) for p, q in pairs]
+    return sum(dists) / len(dists) / farthest if dists else 0.0
+
+
 def build_windows(round_rows, size, min_opportunities, min_skips, min_repeats):
     valid = [r for r in round_rows if r["round_valid"]]
     windows = []
@@ -219,6 +242,8 @@ def build_windows(round_rows, size, min_opportunities, min_skips, min_repeats):
         else:
             flag = "normal"
         scenarios = {r["scenario"] for r in win}
+        slots = [s for r in win for s in (r["first_slot_id"], r["second_slot_id"])]
+        last = win[-1]
         windows.append({
             "session_id": win[0]["session_id"], "player": win[0]["player"],
             "window_id": len(windows) + 1, "start_round_id": win[0]["round_id"],
@@ -227,6 +252,10 @@ def build_windows(round_rows, size, min_opportunities, min_skips, min_repeats):
             "skipped_known": skipped, "repeated_known_misses": repeats,
             "new_card_flips": sum(r["first_is_new"] + r["second_is_new"] for r in win),
             "matches": sum(r["matched"] for r in win), "rule_flag": flag,
+            "distinct_slots": len(set(slots)),
+            "max_slot_repeat": max(Counter(slots).values()),
+            "flip_spread": flip_spread(slots, last["board_rows"], last["board_cols"]),
+            "unseen_available": last["unseen_before"] - last["first_is_new"] - last["second_is_new"],
             "window_label": scenarios.pop() if len(scenarios) == 1 else "mixed",
             "label_source": win[-1]["label_source"],
         })

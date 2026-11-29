@@ -1,8 +1,9 @@
 # 訓練資料的輸入與輸出
 
-原始事件只保留在 `timeline.csv`，由 `build_dataset.py` 轉成三份資料表。兩個情境的訓練單位不同：
+原始事件只保留在 `timeline.csv`，由 `build_dataset.py` 轉成三份資料表。各情境的訓練單位不同：
 - **情境①（翻牌太快）**：看單一回合的停頓。
-- **情境②（亂翻）**：看連續好幾個回合。
+- **情境②（亂翻）**：看連續好幾個回合，有沒有利用已看過的配對牌。
+- **情境③（一直翻同一張／同一區）**：看連續好幾個回合，翻的格位是不是一直重複、集中。
 
 ```powershell
 python training/build_dataset.py data/sim -o training/output
@@ -66,6 +67,15 @@ python training/build_dataset.py data/sim -o training/output
 | `used_known_partner` | 有已知配對牌時，是否選中該格（0/1）。沒有機會時空白，合理的探索不算失誤 |
 | `repeated_known_miss` | 第二張是否選了以前看過、而且已知和第一張不同的牌（0/1） |
 
+**情境③：一直翻同一張／同一區**
+
+| 欄位 | 說明 |
+|---|---|
+| `first_slot_prev_flips`、`second_slot_prev_flips` | 這一格在這局之前已經被翻開過幾次 |
+| `repeats_prev_round` | 這回合翻的格位，有幾格跟上一回合相同（0/1/2） |
+
+情境②看的是「知道配對牌在哪卻不翻」；情境③看的是「不管記不記得，一直卡在同一張或同一區」。
+
 **其他**
 
 | 欄位 | 說明 |
@@ -77,7 +87,7 @@ python training/build_dataset.py data/sim -o training/output
 
 ## 3. `behavior_windows.csv`：一列 = 連續 4 個有效回合
 
-用來訓練或評估情境②。視窗每次往後滑一回合，彼此會重疊。
+用來訓練或評估情境②和③。視窗每次往後滑一回合，彼此會重疊。
 
 | 欄位 | 說明 |
 |---|---|
@@ -87,7 +97,11 @@ python training/build_dataset.py data/sim -o training/output
 | `repeated_known_misses` | 重翻已知不合的牌的次數 |
 | `new_card_flips` | 翻開新牌的張數（探索） |
 | `matches` | 配對成功次數 |
-| `rule_flag` | 規則基準：已知機會少於 3 → `insufficient`（資料不足）；略過 ≥ 2 且重翻 ≥ 1 → `suspected`（疑似沒利用已揭露資訊，交人工回看）；其餘 `normal` |
+| `rule_flag` | 情境②的規則基準：已知機會少於 3 → `insufficient`（資料不足）；略過 ≥ 2 且重翻 ≥ 1 → `suspected`（疑似沒利用已揭露資訊，交人工回看）；其餘 `normal` |
+| `distinct_slots` | 情境③：視窗內翻過幾個不同格位（4 回合最多 8 格） |
+| `max_slot_repeat` | 情境③：視窗內同一格最多被翻幾次 |
+| `flip_spread` | 情境③：翻過的格位散多開，0–1。算法是 8 次翻牌兩兩格子距離（切比雪夫）的平均 ÷ 盤面最大距離；0 = 全翻同一格，越小越集中 |
+| `unseen_available` | 情境③：視窗結束時還有幾張沒翻過的牌。0 代表已經沒別處可找，重複翻是不得不的，訓練時要排除或另外處理 |
 | `window_label` | 視窗內回合的情境標註；不一致時為 `mixed` |
 | `label_source` | 標註來源 |
 
@@ -95,7 +109,7 @@ python training/build_dataset.py data/sim -o training/output
 
 ## 訓練與評估
 
-- **先跑規則基準**：情境①用 `pause_s` 門檻（第一版試 0.6 秒，沒有教育或臨床意義），情境②用 `rule_flag`。模型要贏過規則才值得用。如果最後的定義完全取決於一個秒數門檻，直接用規則就好。
+- **先跑規則基準**：情境①用 `pause_s` 門檻（第一版試 0.6 秒，沒有教育或臨床意義），情境②用 `rule_flag`。情境③的規則由負責的組員訂門檻，再拿 `max_slot_repeat`、`distinct_slots`、`flip_spread` 套用。模型要贏過規則才值得用。如果最後的定義完全取決於一個秒數門檻，直接用規則就好。
 - **依玩家切訓練／測試集**：同一位玩家的回合和重疊視窗都放在同一邊，不要隨機切列。
 - **每個標籤分開報** precision、recall、F1。
 

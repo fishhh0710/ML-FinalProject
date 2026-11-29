@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent / "assets" / "cards"
-DECKS = ("all", "fruit", "animal", "vehicle", "physical")
+DECKS = ("all", "fruit", "animal", "vehicle", "physical", "random8")
 PHYSICAL_KINDS = ("lemon", "grape", "watermelon", "banana")  # 實體版那 8 張
+FIXED_GRIDS = {"random8": (2, 4)}  # 從整副牌隨機抽 4 組，排成實體版的 2×4
 DWELL_S = 0.4  # 停留多久算「手指指著」（同 session_timeline.py 預設）
 
 
@@ -26,7 +27,8 @@ def kind_of(card_id):
 def deck_kinds(catalog, deck):
     if deck == "physical":
         return list(PHYSICAL_KINDS)
-    return sorted({c["kind"] for c in catalog if deck == "all" or c["category"] == deck})
+    whole_deck = deck in ("all", "random8")
+    return sorted({c["kind"] for c in catalog if whole_deck or c["category"] == deck})
 
 
 def auto_grid(n_cards):
@@ -45,7 +47,7 @@ class Board:
     def deal(cls, deck="all", seed=None, rows=None, cols=None):
         kinds = deck_kinds(load_catalog(), deck)
         if rows is None or cols is None:
-            rows, cols = auto_grid(2 * len(kinds))
+            rows, cols = FIXED_GRIDS.get(deck) or auto_grid(2 * len(kinds))
         n_pairs, odd = divmod(rows * cols, 2)
         if odd:
             raise ValueError("格子數要是偶數")

@@ -50,3 +50,25 @@
 **Tag 偵測 JSON**：`CardLocator.locate()` 及靜態圖 CLI 輸出 `tag_family`、`frame_size_px`、`detected_marker_ids`、`duplicate_marker_ids`、`tags`、`cards`。每個 `tag` 有 `tag_id,corners_px`，角點按解碼方向排列。每個 `card` 有 `card_id,fruit,marker_ids,visible_marker_ids,pose_source,center_px,corners_px,angle_deg`。牌的四角順序來自參考牌面 TL、TR、BR、BL。角度是投影上緣方向，單位度。
 
 **標註影片**：`--output`／`-o` 可設定輸出路徑，影片輸入預設 `<stem>_hands.mp4`，相機需明示。`mp4v` 編碼，以影格寫入，不含音訊或右側回合/除錯面板。
+
+## 模擬遊戲與訓練資料表
+
+**模擬情境紀錄**：`sim_game/app.py` 的「模擬情境」模式，每局存成 `data/sim/<情境>/<玩家>_<日期-時間>/`。情境資料夾為 `normal`、`fast`、`jumpy`、`repeat`。
+
+| 檔案 | 內容 |
+|---|---|
+| `timeline.csv` | 欄位與上方時間軸 CSV 相同。`frame` 由 `time_s × 30` 換算，翻開的 `evidence` 一律 `both_tags`；滑鼠停在牌上 ≥ 0.4 秒記為 `point_start`／`point_end`，`hand_track_id` 固定 1 |
+| `labels.csv` | `round_id,label`，模擬時整局都是選定的情境 |
+| `meta.json` | `player`、`scenario`、`deck`、`seed`、`rows`、`cols`、`layout`（格位 → 牌號）、`turns`、`pairs_found`、`finished`、`duration_s`、`created`、`source` |
+
+格位同樣由上到下、由左到右編為 `S01` 起。模擬牌組除了上表四種水果，還有動物、交通工具等，牌號格式相同（例如 `koala_1`）。
+
+**訓練資料表**：`training/build_dataset.py` 把任一個含 `timeline.csv` 的資料夾（模擬或實拍）轉成三份表，欄位定義見 [training/README.md](../training/README.md)。
+
+| 檔案 | 一列 |
+|---|---|
+| `flip_events.csv` | 一次翻牌觀測，保留原始欄位，加 `session_id`、`event_id`、`first_observed_s`、`confirmed_s` |
+| `round_summary.csv` | 一個回合，含情境①停頓、情境②已揭露資訊、情境③重複翻格的欄位 |
+| `behavior_windows.csv` | 連續 4 個有效回合，含情境②③的視窗統計 |
+
+實拍資料可在同一資料夾加 `round_annotations.csv`（`round_id,second_flip_start_s,first_face_visible_s,pause_label`）提供人工標註的翻面起點。

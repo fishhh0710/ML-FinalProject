@@ -14,3 +14,5 @@ python -u hand_tracking.py --camera 0 --backend dshow --auto-board --csv pointin
 用我們共用的 VCS-AR0234-C 相機和原本那八張牌。開局把牌白背朝上放好，等畫面找到八個格位再翻。第一次執行會下載手部模型。`D` 看事件紀錄，`Q` 或 `Esc` 結束。
 
 安裝或相機有問題看 [SETUP](docs/SETUP.md)，要接手開發看 [AGENTS](AGENTS.md) 和 [TODO](docs/TODO.md)。
+
+沒有相機時，可以用電腦版翻牌模擬蒐集情境資料，見 [sim_game](sim_game/README.md)；把紀錄轉成訓練資料表見 [training](training/README.md)。

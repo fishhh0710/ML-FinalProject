@@ -1,0 +1,290 @@
+[
+ {
+  "card_id": "car_1",
+  "kind": "car",
+  "name_zh": "汽車",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "car_2",
+  "kind": "car",
+  "name_zh": "汽車",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "bus_1",
+  "kind": "bus",
+  "name_zh": "公車",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "bus_2",
+  "kind": "bus",
+  "name_zh": "公車",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "train_1",
+  "kind": "train",
+  "name_zh": "火車",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "train_2",
+  "kind": "train",
+  "name_zh": "火車",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "airplane_1",
+  "kind": "airplane",
+  "name_zh": "飛機",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "airplane_2",
+  "kind": "airplane",
+  "name_zh": "飛機",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "bicycle_1",
+  "kind": "bicycle",
+  "name_zh": "腳踏車",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "bicycle_2",
+  "kind": "bicycle",
+  "name_zh": "腳踏車",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "boat_1",
+  "kind": "boat",
+  "name_zh": "船",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "boat_2",
+  "kind": "boat",
+  "name_zh": "船",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "helicopter_1",
+  "kind": "helicopter",
+  "name_zh": "直升機",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "helicopter_2",
+  "kind": "helicopter",
+  "name_zh": "直升機",
+  "category": "vehicle"
+ },
+ {
+  "card_id": "kangaroo_1",
+  "kind": "kangaroo",
+  "name_zh": "袋鼠",
+  "category": "animal"
+ },
+ {
+  "card_id": "kangaroo_2",
+  "kind": "kangaroo",
+  "name_zh": "袋鼠",
+  "category": "animal"
+ },
+ {
+  "card_id": "koala_1",
+  "kind": "koala",
+  "name_zh": "無尾熊",
+  "category": "animal"
+ },
+ {
+  "card_id": "koala_2",
+  "kind": "koala",
+  "name_zh": "無尾熊",
+  "category": "animal"
+ },
+ {
+  "card_id": "frog_1",
+  "kind": "frog",
+  "name_zh": "青蛙",
+  "category": "animal"
+ },
+ {
+  "card_id": "frog_2",
+  "kind": "frog",
+  "name_zh": "青蛙",
+  "category": "animal"
+ },
+ {
+  "card_id": "monkey_1",
+  "kind": "monkey",
+  "name_zh": "猴子",
+  "category": "animal"
+ },
+ {
+  "card_id": "monkey_2",
+  "kind": "monkey",
+  "name_zh": "猴子",
+  "category": "animal"
+ },
+ {
+  "card_id": "pig_1",
+  "kind": "pig",
+  "name_zh": "豬",
+  "category": "animal"
+ },
+ {
+  "card_id": "pig_2",
+  "kind": "pig",
+  "name_zh": "豬",
+  "category": "animal"
+ },
+ {
+  "card_id": "elephant_1",
+  "kind": "elephant",
+  "name_zh": "大象",
+  "category": "animal"
+ },
+ {
+  "card_id": "elephant_2",
+  "kind": "elephant",
+  "name_zh": "大象",
+  "category": "animal"
+ },
+ {
+  "card_id": "lion_1",
+  "kind": "lion",
+  "name_zh": "獅子",
+  "category": "animal"
+ },
+ {
+  "card_id": "lion_2",
+  "kind": "lion",
+  "name_zh": "獅子",
+  "category": "animal"
+ },
+ {
+  "card_id": "zebra_1",
+  "kind": "zebra",
+  "name_zh": "斑馬",
+  "category": "animal"
+ },
+ {
+  "card_id": "zebra_2",
+  "kind": "zebra",
+  "name_zh": "斑馬",
+  "category": "animal"
+ },
+ {
+  "card_id": "lemon_1",
+  "kind": "lemon",
+  "name_zh": "檸檬",
+  "category": "fruit"
+ },
+ {
+  "card_id": "lemon_2",
+  "kind": "lemon",
+  "name_zh": "檸檬",
+  "category": "fruit"
+ },
+ {
+  "card_id": "grape_1",
+  "kind": "grape",
+  "name_zh": "葡萄",
+  "category": "fruit"
+ },
+ {
+  "card_id": "grape_2",
+  "kind": "grape",
+  "name_zh": "葡萄",
+  "category": "fruit"
+ },
+ {
+  "card_id": "watermelon_1",
+  "kind": "watermelon",
+  "name_zh": "西瓜",
+  "category": "fruit"
+ },
+ {
+  "card_id": "watermelon_2",
+  "kind": "watermelon",
+  "name_zh": "西瓜",
+  "category": "fruit"
+ },
+ {
+  "card_id": "banana_1",
+  "kind": "banana",
+  "name_zh": "香蕉",
+  "category": "fruit"
+ },
+ {
+  "card_id": "banana_2",
+  "kind": "banana",
+  "name_zh": "香蕉",
+  "category": "fruit"
+ },
+ {
+  "card_id": "pomegranate_1",
+  "kind": "pomegranate",
+  "name_zh": "石榴",
+  "category": "fruit"
+ },
+ {
+  "card_id": "pomegranate_2",
+  "kind": "pomegranate",
+  "name_zh": "石榴",
+  "category": "fruit"
+ },
+ {
+  "card_id": "melon_1",
+  "kind": "melon",
+  "name_zh": "香瓜",
+  "category": "fruit"
+ },
+ {
+  "card_id": "melon_2",
+  "kind": "melon",
+  "name_zh": "香瓜",
+  "category": "fruit"
+ },
+ {
+  "card_id": "orange_1",
+  "kind": "orange",
+  "name_zh": "橘子",
+  "category": "fruit"
+ },
+ {
+  "card_id": "orange_2",
+  "kind": "orange",
+  "name_zh": "橘子",
+  "category": "fruit"
+ },
+ {
+  "card_id": "berry_1",
+  "kind": "berry",
+  "name_zh": "莓果",
+  "category": "fruit"
+ },
+ {
+  "card_id": "berry_2",
+  "kind": "berry",
+  "name_zh": "莓果",
+  "category": "fruit"
+ },
+ {
+  "card_id": "kiwi_1",
+  "kind": "kiwi",
+  "name_zh": "奇異果",
+  "category": "fruit"
+ },
+ {
+  "card_id": "kiwi_2",
+  "kind": "kiwi",
+  "name_zh": "奇異果",
+  "category": "fruit"
+ }
+]

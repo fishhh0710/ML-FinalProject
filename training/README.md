@@ -1,0 +1,106 @@
+# 訓練資料的輸入與輸出
+
+原始事件只保留在 `timeline.csv`，由 `build_dataset.py` 轉成三份資料表。兩個情境的訓練單位不同：
+- **情境①（翻牌太快）**：看單一回合的停頓。
+- **情境②（亂翻）**：看連續好幾個回合。
+
+```powershell
+python training/build_dataset.py data/sim -o training/output
+```
+
+程式會往下找所有含 `timeline.csv` 的資料夾，一個資料夾 = 一局。模擬遊戲和實拍用同一套轉換：
+
+| 檔案 | 模擬情境 | 實拍 |
+|---|---|---|
+| `timeline.csv` | 自動產生 | `hand_tracking.py --timeline` 的輸出 |
+| `labels.csv`（`round_id,label`） | 自動產生，整局都是選的情境 | 可選，人工標 |
+| `meta.json`（player、rows、cols、source） | 自動產生 | 可選，沒有就當 2×4 |
+| `round_annotations.csv` | 不需要 | 可選，人工從影片標：`round_id,second_flip_start_s,first_face_visible_s,pause_label` |
+
+## 1. `flip_events.csv`：一列 = 一次翻牌觀測
+
+保留原始欄位，只多加識別碼和時間來源。
+
+| 欄位 | 說明 |
+|---|---|
+| `session_id`、`event_id` | 哪一局、這一局的第幾筆事件（對應 timeline.csv 行號） |
+| `frame`、`time_s` | 原始欄位；`time_s` 是確認時間 |
+| `first_observed_s` | 牌面第一次看得到的時間。模擬 = 點擊時間；實拍要等相機程式輸出，目前空白 |
+| `confirmed_s` | 程式確認事件的時間（同 `time_s`，實拍要連續 3 幀才確認） |
+| `event`、`slot_id`、`card_id`、`evidence` | 原始欄位：`flip_up` / `flip_down` / `front_seen` |
+
+## 2. `round_summary.csv`：一列 = 一個回合
+
+**回合本身**
+
+| 欄位 | 說明 |
+|---|---|
+| `session_id`、`player`、`board_rows`、`board_cols`、`round_id` | 識別欄，不是特徵 |
+| `first_event_id`、`second_event_id` | 兩次有效翻開對應的 flip_events |
+| `first_slot_id`、`second_slot_id`、`first_card_id`、`second_card_id` | 實際翻牌順序 |
+| `matched` | 0/1 |
+| `round_valid`、`invalid_reason` | 有 `front_seen`、上一回合沒蓋好又翻（`extra_flip_before_cover`）、缺牌號時標無效。模擬遊戲照規則走，通常都有效 |
+
+**情境①：停頓**
+
+`pause_s = second_flip_start_s − first_face_visible_s`，也就是第一張看得到之後，過多久才開始翻第二張。只比同一回合的兩張牌，不混進蓋牌、整理桌面的時間。
+
+| 欄位 | 說明 |
+|---|---|
+| `first_face_visible_s` | 第一張正面第一次清楚可見 |
+| `second_flip_start_s` | 開始翻第二張。模擬 = 點擊時間；實拍第一版靠人工標 |
+| `pause_s` | 上面兩者相減；缺任一個就空白 |
+| `pause_source` | `sim_click`（模擬）、`manual`（人工標）或空白 |
+| `first_confirmed_s`、`second_confirmed_s`、`confirmed_gap_s` | 程式確認時間和兩者差。包含手的移動和辨識延遲，只能當參考，不等於停頓 |
+| `second_look_s` | 第二張翻開到開始蓋回（失配時才有） |
+| `pause_label` | `fast` / `normal` / `uncertain`。模擬時由「翻牌太快」「正常玩」情境自動給；實拍時手遮住、起點看不清、漏讀標 `uncertain`，不當正常樣本 |
+
+**情境②：已揭露的資訊有沒有被利用**
+
+每回合翻開第一張後、翻第二張前，先看它的配對牌這局有沒有出現過、現在還能不能翻，再看玩家選了哪一格。
+
+| 欄位 | 說明 |
+|---|---|
+| `first_is_new`、`second_is_new` | 這張是不是這局第一次翻開 |
+| `known_partner_slot_before_second` | 選第二張前，已揭露、還沒配對的正確格位；沒看過就空白 |
+| `used_known_partner` | 有已知配對牌時，是否選中該格（0/1）。沒有機會時空白，合理的探索不算失誤 |
+| `repeated_known_miss` | 第二張是否選了以前看過、而且已知和第一張不同的牌（0/1） |
+
+**其他**
+
+| 欄位 | 說明 |
+|---|---|
+| `point_count`、`point_dwell_s` | 這回合（上一回合結束後到這回合結束）手指停留的次數和總秒數 |
+| `pointed_second_before_flip` | 翻第二張前 1 秒內有沒有指著那格 |
+| `pairs_before`、`unseen_before` | 這回合開始前已配對幾組、還有幾張沒翻過 |
+| `scenario`、`label_source` | 情境標註（`normal` / `fast` / `jumpy` / `repeat`）與來源（`sim_scenario` / `manual`） |
+
+## 3. `behavior_windows.csv`：一列 = 連續 4 個有效回合
+
+用來訓練或評估情境②。視窗每次往後滑一回合，彼此會重疊。
+
+| 欄位 | 說明 |
+|---|---|
+| `session_id`、`player`、`window_id`、`start_round_id`、`end_round_id`、`n_rounds` | 識別欄 |
+| `known_opportunities` | 視窗內有已知配對機會的回合數 |
+| `used_known`、`skipped_known` | 有機會時選中／略過配對牌的次數 |
+| `repeated_known_misses` | 重翻已知不合的牌的次數 |
+| `new_card_flips` | 翻開新牌的張數（探索） |
+| `matches` | 配對成功次數 |
+| `rule_flag` | 規則基準：已知機會少於 3 → `insufficient`（資料不足）；略過 ≥ 2 且重翻 ≥ 1 → `suspected`（疑似沒利用已揭露資訊，交人工回看）；其餘 `normal` |
+| `window_label` | 視窗內回合的情境標註；不一致時為 `mixed` |
+| `label_source` | 標註來源 |
+
+視窗大小和規則門檻可以調：`--window 4 --min-opportunities 3 --min-skips 2 --min-repeats 1`。
+
+## 訓練與評估
+
+- **先跑規則基準**：情境①用 `pause_s` 門檻（第一版試 0.6 秒，沒有教育或臨床意義），情境②用 `rule_flag`。模型要贏過規則才值得用。如果最後的定義完全取決於一個秒數門檻，直接用規則就好。
+- **依玩家切訓練／測試集**：同一位玩家的回合和重疊視窗都放在同一邊，不要隨機切列。
+- **每個標籤分開報** precision、recall、F1。
+
+## 限制
+
+- 模擬時標籤是演的人自己選的，資料適合用來驗證流程、校準門檻，不能代表真實兒童。
+- 滑鼠點擊沒有伸手、翻面的時間，所以模擬的 `pause_s` 會比實體版短。
+- `used_known_partner` 只能說明「已揭露的資訊可以用卻沒用」，不能證明玩家當時記得什麼。

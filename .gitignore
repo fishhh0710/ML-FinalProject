@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+hand_landmarker.task
+hand_landmarker.task.part
+test-output/
+*.csv
+*.avi
+*.mp4
+!/data/sim/*/*/timeline.csv
+!/data/sim/*/*/labels.csv

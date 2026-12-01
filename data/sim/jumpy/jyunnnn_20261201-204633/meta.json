@@ -1,0 +1,32 @@
+{
+ "player": "jyunnnn",
+ "scenario": "jumpy",
+ "deck": "animal",
+ "seed": 76303,
+ "rows": 4,
+ "cols": 4,
+ "layout": {
+  "S01": "lion_1",
+  "S02": "pig_2",
+  "S03": "elephant_1",
+  "S04": "pig_1",
+  "S05": "monkey_1",
+  "S06": "lion_2",
+  "S07": "koala_1",
+  "S08": "koala_2",
+  "S09": "frog_1",
+  "S10": "elephant_2",
+  "S11": "frog_2",
+  "S12": "zebra_1",
+  "S13": "kangaroo_2",
+  "S14": "zebra_2",
+  "S15": "monkey_2",
+  "S16": "kangaroo_1"
+ },
+ "turns": 28,
+ "pairs_found": 8,
+ "finished": true,
+ "duration_s": 30.446,
+ "created": "2026-12-01T20:46:33",
+ "source": "sim_game (mouse)"
+}

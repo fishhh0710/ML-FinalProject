@@ -1,0 +1,24 @@
+{
+ "player": "jyunnnn",
+ "scenario": "repeat",
+ "deck": "physical",
+ "seed": 788820,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "lemon_2",
+  "S02": "banana_2",
+  "S03": "grape_2",
+  "S04": "banana_1",
+  "S05": "lemon_1",
+  "S06": "grape_1",
+  "S07": "watermelon_2",
+  "S08": "watermelon_1"
+ },
+ "turns": 8,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 9.181,
+ "created": "2026-12-01T20:28:13",
+ "source": "sim_game (mouse)"
+}

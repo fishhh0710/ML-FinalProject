@@ -1,0 +1,24 @@
+{
+ "player": "jyunnnn",
+ "scenario": "fast",
+ "deck": "random8",
+ "seed": 14510,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "train_1",
+  "S02": "koala_2",
+  "S03": "car_1",
+  "S04": "train_2",
+  "S05": "car_2",
+  "S06": "banana_2",
+  "S07": "banana_1",
+  "S08": "koala_1"
+ },
+ "turns": 6,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 6.763,
+ "created": "2026-12-01T20:19:22",
+ "source": "sim_game (mouse)"
+}

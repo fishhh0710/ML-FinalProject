@@ -1,0 +1,30 @@
+{
+ "player": "jyunnnn",
+ "scenario": "repeat",
+ "deck": "vehicle",
+ "seed": 749983,
+ "rows": 2,
+ "cols": 7,
+ "layout": {
+  "S01": "airplane_2",
+  "S02": "boat_2",
+  "S03": "car_1",
+  "S04": "bicycle_1",
+  "S05": "helicopter_1",
+  "S06": "bus_2",
+  "S07": "train_1",
+  "S08": "train_2",
+  "S09": "helicopter_2",
+  "S10": "car_2",
+  "S11": "bicycle_2",
+  "S12": "bus_1",
+  "S13": "airplane_1",
+  "S14": "boat_1"
+ },
+ "turns": 19,
+ "pairs_found": 7,
+ "finished": true,
+ "duration_s": 25.821,
+ "created": "2026-12-01T20:37:02",
+ "source": "sim_game (mouse)"
+}

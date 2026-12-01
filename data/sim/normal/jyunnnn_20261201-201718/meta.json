@@ -1,0 +1,32 @@
+{
+ "player": "jyunnnn",
+ "scenario": "normal",
+ "deck": "animal",
+ "seed": 668003,
+ "rows": 4,
+ "cols": 4,
+ "layout": {
+  "S01": "kangaroo_1",
+  "S02": "frog_2",
+  "S03": "monkey_1",
+  "S04": "koala_1",
+  "S05": "monkey_2",
+  "S06": "elephant_1",
+  "S07": "zebra_1",
+  "S08": "lion_2",
+  "S09": "zebra_2",
+  "S10": "lion_1",
+  "S11": "pig_2",
+  "S12": "frog_1",
+  "S13": "koala_2",
+  "S14": "kangaroo_2",
+  "S15": "pig_1",
+  "S16": "elephant_2"
+ },
+ "turns": 20,
+ "pairs_found": 8,
+ "finished": true,
+ "duration_s": 32.166,
+ "created": "2026-12-01T20:17:18",
+ "source": "sim_game (mouse)"
+}

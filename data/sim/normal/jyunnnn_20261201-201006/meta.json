@@ -1,0 +1,24 @@
+{
+ "player": "jyunnnn",
+ "scenario": "normal",
+ "deck": "random8",
+ "seed": 787374,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "pomegranate_2",
+  "S02": "car_2",
+  "S03": "pomegranate_1",
+  "S04": "car_1",
+  "S05": "grape_1",
+  "S06": "grape_2",
+  "S07": "airplane_1",
+  "S08": "airplane_2"
+ },
+ "turns": 12,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 18.572,
+ "created": "2026-12-01T20:10:06",
+ "source": "sim_game (mouse)"
+}

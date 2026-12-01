@@ -1,0 +1,24 @@
+{
+ "player": "jyunnnn",
+ "scenario": "fast",
+ "deck": "random8",
+ "seed": 19305,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "bicycle_2",
+  "S02": "melon_2",
+  "S03": "melon_1",
+  "S04": "frog_1",
+  "S05": "zebra_2",
+  "S06": "bicycle_1",
+  "S07": "zebra_1",
+  "S08": "frog_2"
+ },
+ "turns": 8,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 8.229,
+ "created": "2026-12-01T20:19:31",
+ "source": "sim_game (mouse)"
+}

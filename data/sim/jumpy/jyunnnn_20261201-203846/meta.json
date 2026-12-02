@@ -1,0 +1,24 @@
+{
+ "player": "jyunnnn",
+ "scenario": "jumpy",
+ "deck": "random8",
+ "seed": 56031,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "train_2",
+  "S02": "melon_2",
+  "S03": "orange_1",
+  "S04": "boat_1",
+  "S05": "train_1",
+  "S06": "boat_2",
+  "S07": "melon_1",
+  "S08": "orange_2"
+ },
+ "turns": 8,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 9.041,
+ "created": "2026-12-01T20:38:46",
+ "source": "sim_game (mouse)"
+}

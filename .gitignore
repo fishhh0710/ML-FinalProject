@@ -7,3 +7,5 @@ test-output/
 *.csv
 *.avi
 *.mp4
+!/data/sim/*/*/timeline.csv
+!/data/sim/*/*/labels.csv

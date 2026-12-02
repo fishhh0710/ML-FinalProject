@@ -1,0 +1,24 @@
+{
+ "player": "jyunnnn",
+ "scenario": "normal",
+ "deck": "random8",
+ "seed": 495920,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "berry_1",
+  "S02": "car_1",
+  "S03": "train_1",
+  "S04": "pomegranate_2",
+  "S05": "berry_2",
+  "S06": "train_2",
+  "S07": "pomegranate_1",
+  "S08": "car_2"
+ },
+ "turns": 7,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 8.052,
+ "created": "2026-12-01T20:10:40",
+ "source": "sim_game (mouse)"
+}

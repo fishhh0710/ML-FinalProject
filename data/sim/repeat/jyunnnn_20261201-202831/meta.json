@@ -1,0 +1,24 @@
+{
+ "player": "jyunnnn",
+ "scenario": "repeat",
+ "deck": "random8",
+ "seed": 871751,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "banana_2",
+  "S02": "melon_2",
+  "S03": "pomegranate_1",
+  "S04": "kiwi_2",
+  "S05": "melon_1",
+  "S06": "pomegranate_2",
+  "S07": "banana_1",
+  "S08": "kiwi_1"
+ },
+ "turns": 11,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 12.158,
+ "created": "2026-12-01T20:28:31",
+ "source": "sim_game (mouse)"
+}

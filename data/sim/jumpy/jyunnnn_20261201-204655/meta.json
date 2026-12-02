@@ -1,0 +1,30 @@
+{
+ "player": "jyunnnn",
+ "scenario": "jumpy",
+ "deck": "vehicle",
+ "seed": 164057,
+ "rows": 2,
+ "cols": 7,
+ "layout": {
+  "S01": "boat_1",
+  "S02": "boat_2",
+  "S03": "airplane_1",
+  "S04": "airplane_2",
+  "S05": "car_2",
+  "S06": "helicopter_2",
+  "S07": "helicopter_1",
+  "S08": "bus_1",
+  "S09": "bicycle_2",
+  "S10": "train_1",
+  "S11": "car_1",
+  "S12": "bicycle_1",
+  "S13": "train_2",
+  "S14": "bus_2"
+ },
+ "turns": 16,
+ "pairs_found": 7,
+ "finished": true,
+ "duration_s": 17.533,
+ "created": "2026-12-01T20:46:55",
+ "source": "sim_game (mouse)"
+}

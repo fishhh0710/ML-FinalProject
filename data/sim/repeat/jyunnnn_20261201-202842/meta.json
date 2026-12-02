@@ -1,0 +1,24 @@
+{
+ "player": "jyunnnn",
+ "scenario": "repeat",
+ "deck": "random8",
+ "seed": 570450,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "watermelon_1",
+  "S02": "frog_2",
+  "S03": "train_1",
+  "S04": "frog_1",
+  "S05": "pig_2",
+  "S06": "watermelon_2",
+  "S07": "pig_1",
+  "S08": "train_2"
+ },
+ "turns": 8,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 9.636,
+ "created": "2026-12-01T20:28:42",
+ "source": "sim_game (mouse)"
+}

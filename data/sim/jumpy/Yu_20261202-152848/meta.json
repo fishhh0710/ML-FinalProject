@@ -1,0 +1,29 @@
+{
+ "player": "Yu",
+ "scenario": "jumpy",
+ "deck": "physical",
+ "seed": 96704,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "banana_1",
+  "S02": "watermelon_2",
+  "S03": "grape_2",
+  "S04": "lemon_2",
+  "S05": "lemon_1",
+  "S06": "watermelon_1",
+  "S07": "grape_1",
+  "S08": "banana_2"
+ },
+ "turns": 8,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 31.396,
+ "created": "2026-12-02T15:28:48",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "jumpy",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

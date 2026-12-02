@@ -1,0 +1,29 @@
+{
+ "player": "Yu",
+ "scenario": "fast",
+ "deck": "random8",
+ "seed": 96607,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "airplane_1",
+  "S02": "bicycle_2",
+  "S03": "lion_2",
+  "S04": "melon_1",
+  "S05": "melon_2",
+  "S06": "lion_1",
+  "S07": "airplane_2",
+  "S08": "bicycle_1"
+ },
+ "turns": 8,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 17.187,
+ "created": "2026-12-02T15:28:40",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "fast",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

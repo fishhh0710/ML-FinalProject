@@ -1,0 +1,29 @@
+{
+ "player": "Yu",
+ "scenario": "normal",
+ "deck": "random8",
+ "seed": 96508,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "monkey_1",
+  "S02": "orange_2",
+  "S03": "elephant_1",
+  "S04": "train_2",
+  "S05": "monkey_2",
+  "S06": "elephant_2",
+  "S07": "train_1",
+  "S08": "orange_1"
+ },
+ "turns": 5,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 25.798,
+ "created": "2026-12-02T15:28:29",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "normal",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

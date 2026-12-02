@@ -1,0 +1,39 @@
+{
+ "player": "Yu",
+ "scenario": "normal",
+ "deck": "fruit",
+ "seed": 96512,
+ "rows": 3,
+ "cols": 6,
+ "layout": {
+  "S01": "orange_1",
+  "S02": "kiwi_2",
+  "S03": "berry_2",
+  "S04": "banana_2",
+  "S05": "watermelon_2",
+  "S06": "lemon_1",
+  "S07": "watermelon_1",
+  "S08": "pomegranate_1",
+  "S09": "berry_1",
+  "S10": "orange_2",
+  "S11": "lemon_2",
+  "S12": "kiwi_1",
+  "S13": "pomegranate_2",
+  "S14": "grape_1",
+  "S15": "melon_2",
+  "S16": "melon_1",
+  "S17": "banana_1",
+  "S18": "grape_2"
+ },
+ "turns": 15,
+ "pairs_found": 9,
+ "finished": true,
+ "duration_s": 75.485,
+ "created": "2026-12-02T15:28:33",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "normal",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

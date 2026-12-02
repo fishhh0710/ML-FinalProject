@@ -1,0 +1,29 @@
+{
+ "player": "Yu",
+ "scenario": "jumpy",
+ "deck": "random8",
+ "seed": 96708,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "pomegranate_1",
+  "S02": "car_1",
+  "S03": "lion_1",
+  "S04": "kiwi_2",
+  "S05": "kiwi_1",
+  "S06": "lion_2",
+  "S07": "car_2",
+  "S08": "pomegranate_2"
+ },
+ "turns": 12,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 55.153,
+ "created": "2026-12-02T15:28:52",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "jumpy",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

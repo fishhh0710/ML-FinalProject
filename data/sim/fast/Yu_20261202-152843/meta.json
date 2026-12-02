@@ -1,0 +1,37 @@
+{
+ "player": "Yu",
+ "scenario": "fast",
+ "deck": "random16",
+ "seed": 96610,
+ "rows": 4,
+ "cols": 4,
+ "layout": {
+  "S01": "car_2",
+  "S02": "pig_2",
+  "S03": "grape_2",
+  "S04": "bus_1",
+  "S05": "koala_1",
+  "S06": "grape_1",
+  "S07": "koala_2",
+  "S08": "elephant_2",
+  "S09": "airplane_2",
+  "S10": "car_1",
+  "S11": "elephant_1",
+  "S12": "lion_1",
+  "S13": "airplane_1",
+  "S14": "pig_1",
+  "S15": "lion_2",
+  "S16": "bus_2"
+ },
+ "turns": 25,
+ "pairs_found": 8,
+ "finished": true,
+ "duration_s": 69.538,
+ "created": "2026-12-02T15:28:43",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "fast",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

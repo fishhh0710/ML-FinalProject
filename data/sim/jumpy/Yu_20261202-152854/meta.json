@@ -1,0 +1,37 @@
+{
+ "player": "Yu",
+ "scenario": "jumpy",
+ "deck": "random16",
+ "seed": 96710,
+ "rows": 4,
+ "cols": 4,
+ "layout": {
+  "S01": "train_1",
+  "S02": "grape_2",
+  "S03": "koala_1",
+  "S04": "train_2",
+  "S05": "elephant_2",
+  "S06": "elephant_1",
+  "S07": "orange_2",
+  "S08": "koala_2",
+  "S09": "grape_1",
+  "S10": "boat_1",
+  "S11": "lemon_1",
+  "S12": "boat_2",
+  "S13": "orange_1",
+  "S14": "kangaroo_2",
+  "S15": "lemon_2",
+  "S16": "kangaroo_1"
+ },
+ "turns": 47,
+ "pairs_found": 8,
+ "finished": true,
+ "duration_s": 239.276,
+ "created": "2026-12-02T15:28:54",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "jumpy",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "player": "Yu",
+ "scenario": "jumpy",
+ "deck": "random16",
+ "seed": 96711,
+ "rows": 4,
+ "cols": 4,
+ "layout": {
+  "S01": "kangaroo_1",
+  "S02": "elephant_2",
+  "S03": "kangaroo_2",
+  "S04": "train_2",
+  "S05": "car_1",
+  "S06": "airplane_2",
+  "S07": "train_1",
+  "S08": "kiwi_1",
+  "S09": "kiwi_2",
+  "S10": "airplane_1",
+  "S11": "zebra_2",
+  "S12": "car_2",
+  "S13": "helicopter_2",
+  "S14": "elephant_1",
+  "S15": "zebra_1",
+  "S16": "helicopter_1"
+ },
+ "turns": 31,
+ "pairs_found": 8,
+ "finished": true,
+ "duration_s": 145.21,
+ "created": "2026-12-02T15:28:55",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "jumpy",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

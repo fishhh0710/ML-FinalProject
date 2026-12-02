@@ -1,0 +1,29 @@
+{
+ "player": "Yu",
+ "scenario": "repeat",
+ "deck": "random8",
+ "seed": 96809,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "pig_1",
+  "S02": "bus_1",
+  "S03": "banana_1",
+  "S04": "pig_2",
+  "S05": "kangaroo_1",
+  "S06": "bus_2",
+  "S07": "kangaroo_2",
+  "S08": "banana_2"
+ },
+ "turns": 60,
+ "pairs_found": 1,
+ "finished": false,
+ "duration_s": 298.192,
+ "created": "2026-12-02T15:29:04",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "repeat",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

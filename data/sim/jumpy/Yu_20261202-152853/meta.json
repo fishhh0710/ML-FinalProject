@@ -1,0 +1,29 @@
+{
+ "player": "Yu",
+ "scenario": "jumpy",
+ "deck": "random8",
+ "seed": 96709,
+ "rows": 2,
+ "cols": 4,
+ "layout": {
+  "S01": "lion_1",
+  "S02": "koala_1",
+  "S03": "monkey_1",
+  "S04": "monkey_2",
+  "S05": "boat_2",
+  "S06": "lion_2",
+  "S07": "koala_2",
+  "S08": "boat_1"
+ },
+ "turns": 14,
+ "pairs_found": 4,
+ "finished": true,
+ "duration_s": 71.778,
+ "created": "2026-12-02T15:28:53",
+ "source": "sim_game (scripted bot)",
+ "generator": {
+  "policy": "jumpy",
+  "max_rounds": 60,
+  "note": "程式依規則自動產生，不是真人操作"
+ }
+}

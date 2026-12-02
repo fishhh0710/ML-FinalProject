@@ -29,7 +29,8 @@ BG, BAR, FONT = "#3b3b3b", "#222", "Microsoft JhengHei"
 CARD_W, CARD_H = 210, 128  # 牌的基準大小（100% 縮放時的像素），牌多時自動縮小
 DECK_NAMES = {"all": "全部 48 張", "fruit": "水果 18 張", "animal": "動物 16 張",
               "vehicle": "交通工具 14 張", "physical": "實體版 8 張（2×4）",
-              "random8": "8 張（2×4，隨機挑 4 組圖）"}
+              "random8": "8 張（2×4，隨機挑 4 組圖）",
+              "random16": "16 張（4×4，隨機挑 8 組圖）"}
 SCENARIO_COLORS = {"normal": "#2e7d32", "fast": "#c62828", "jumpy": "#6a1b9a",
                    "repeat": "#ef6c00"}
 

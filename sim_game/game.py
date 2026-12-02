@@ -9,9 +9,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent / "assets" / "cards"
-DECKS = ("all", "fruit", "animal", "vehicle", "physical", "random8")
+DECKS = ("all", "fruit", "animal", "vehicle", "physical", "random8", "random16")
 PHYSICAL_KINDS = ("lemon", "grape", "watermelon", "banana")  # 實體版那 8 張
-FIXED_GRIDS = {"random8": (2, 4)}  # 從整副牌隨機抽 4 組，排成實體版的 2×4
+FIXED_GRIDS = {  # 從整副牌隨機抽幾組圖，排成固定盤面
+    "random8": (2, 4),   # 4 組，同實體版 2×4
+    "random16": (4, 4),  # 8 組
+}
 DWELL_S = 0.4  # 停留多久算「手指指著」（同 session_timeline.py 預設）
 
 
@@ -27,7 +30,7 @@ def kind_of(card_id):
 def deck_kinds(catalog, deck):
     if deck == "physical":
         return list(PHYSICAL_KINDS)
-    whole_deck = deck in ("all", "random8")
+    whole_deck = deck == "all" or deck in FIXED_GRIDS
     return sorted({c["kind"] for c in catalog if whole_deck or c["category"] == deck})
 
 

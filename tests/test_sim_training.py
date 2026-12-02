@@ -46,7 +46,7 @@ def read(path):
 class BoardTests(unittest.TestCase):
     def test_decks_fill_their_grids(self):
         expected = {"all": (6, 8), "fruit": (3, 6), "animal": (4, 4), "vehicle": (2, 7),
-                    "physical": (2, 4), "random8": (2, 4)}
+                    "physical": (2, 4), "random8": (2, 4), "random16": (4, 4)}
         for deck, grid in expected.items():
             board = game.Board.deal(deck, seed=1)
             self.assertEqual((board.rows, board.cols), grid, deck)
@@ -57,10 +57,11 @@ class BoardTests(unittest.TestCase):
     def test_physical_and_random_decks(self):
         physical = {game.kind_of(c) for c in game.Board.deal("physical", 3).layout.values()}
         self.assertEqual(physical, set(game.PHYSICAL_KINDS))
-        self.assertEqual(game.Board.deal("random8", 5), game.Board.deal("random8", 5))
-        draws = {frozenset(game.kind_of(c) for c in game.Board.deal("random8", s).layout.values())
-                 for s in range(10)}
-        self.assertGreater(len(draws), 1)
+        for deck in ("random8", "random16"):
+            self.assertEqual(game.Board.deal(deck, 5), game.Board.deal(deck, 5))
+            draws = {frozenset(game.kind_of(c) for c in game.Board.deal(deck, s).layout.values())
+                     for s in range(10)}
+            self.assertGreater(len(draws), 1, deck)
 
 
 class GameRuleTests(unittest.TestCase):

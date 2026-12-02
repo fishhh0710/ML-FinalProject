@@ -1,0 +1,32 @@
+{
+ "player": "SSDViggo",
+ "scenario": "jumpy",
+ "deck": "random16",
+ "seed": 812141,
+ "rows": 4,
+ "cols": 4,
+ "layout": {
+  "S01": "pomegranate_2",
+  "S02": "pomegranate_1",
+  "S03": "airplane_2",
+  "S04": "lion_2",
+  "S05": "orange_1",
+  "S06": "zebra_1",
+  "S07": "kangaroo_2",
+  "S08": "zebra_2",
+  "S09": "orange_2",
+  "S10": "kangaroo_1",
+  "S11": "banana_2",
+  "S12": "lion_1",
+  "S13": "airplane_1",
+  "S14": "grape_1",
+  "S15": "banana_1",
+  "S16": "grape_2"
+ },
+ "turns": 22,
+ "pairs_found": 8,
+ "finished": true,
+ "duration_s": 23.079,
+ "created": "2026-12-02T23:33:43",
+ "source": "sim_game (mouse)"
+}

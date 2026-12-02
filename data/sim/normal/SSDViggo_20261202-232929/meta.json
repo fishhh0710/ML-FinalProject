@@ -1,0 +1,32 @@
+{
+ "player": "SSDViggo",
+ "scenario": "normal",
+ "deck": "random16",
+ "seed": 598859,
+ "rows": 4,
+ "cols": 4,
+ "layout": {
+  "S01": "kangaroo_1",
+  "S02": "train_2",
+  "S03": "zebra_1",
+  "S04": "kiwi_2",
+  "S05": "monkey_2",
+  "S06": "zebra_2",
+  "S07": "train_1",
+  "S08": "berry_2",
+  "S09": "berry_1",
+  "S10": "airplane_1",
+  "S11": "kangaroo_2",
+  "S12": "airplane_2",
+  "S13": "kiwi_1",
+  "S14": "monkey_1",
+  "S15": "pig_2",
+  "S16": "pig_1"
+ },
+ "turns": 16,
+ "pairs_found": 8,
+ "finished": true,
+ "duration_s": 18.637,
+ "created": "2026-12-02T23:29:29",
+ "source": "sim_game (mouse)"
+}

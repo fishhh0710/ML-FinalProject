@@ -47,7 +47,9 @@ python benchmark/evaluate.py my_predictions.csv                   # → benchmar
 
 其他異常情境的局不放進來。三份的 `normal` 視窗相同，特徵欄也相同，各模型自己挑要用哪些。
 
-**識別欄（不是特徵）**：`session_id, player, deck, board, window_id, start_round_id, end_round_id, scenario, split, fold, y`
+**識別欄（不是特徵）**：`session_id, player, deck, board, window_id, start_round_id, end_round_id, scenario, split, fold, y, sample_weight`
+
+**`sample_weight`**：讓每一局份量相同。6×8 盤面的長局一局可有上百個視窗，不加權時模型會被這幾局主導。同一 split 內，某局每個視窗的權重 = 該 split 視窗總數 ÷（局數 × 該局視窗數），所以每局總權重相同、平均權重為 1。scikit-learn 用 `model.fit(X, y, sample_weight=df.sample_weight)`；交叉驗證時直接取訓練折那幾列的權重即可。
 
 **特徵欄**（來自 `behavior_windows.csv` 與視窗內各回合的 `round_summary.csv`；缺值空白）：
 
@@ -108,4 +110,5 @@ jumpy,rule_v1,SSDViggo_20261202-232333,3,,
 
 - 模擬標籤是演的人整局自選，一局裡也有看起來正常的視窗，視窗層的成績會被這些雜訊拉低；整局層比較穩，但局數少。
 - Yu 的 40 局是腳本產生（`source` = `sim_game (scripted bot)`），目前依要求當真人資料使用；`--separate-scripted` 可分開。
-- 少數 6×8 盤面的局視窗特別多（單局可達 230 個），會讓某一折或測試集的視窗數偏多，模型也容易被這幾局主導。訓練時可考慮依局加權（每局權重 1 ÷ 該局視窗數）或用 `--deck` 排除。
+- 少數 6×8 盤面的局視窗特別多（單局可達 230 個），會讓某一折的視窗數偏多。訓練用 `sample_weight` 抵銷；`evaluate.py` 的視窗層成績目前不加權，長局的影響仍在，整局層成績不受影響。
+- 切分必須以局為單位。依視窗隨機切時，測試視窗的最近鄰有 52–67% 來自同一局（相鄰視窗重疊 3 回合），1-NN 的 F1 會虛高 0.04–0.09。

@@ -269,6 +269,22 @@ class DatasetTests(unittest.TestCase):
         repeat = make_datasets.detector_rows(rows, "repeat")
         self.assertEqual([(r["session_id"], r["y"]) for r in repeat], [("N", 0)])
 
+    def test_sample_weight_equalizes_sessions(self):
+        rows = [{"session_id": sid, "scenario": sc, "split": split, "window_id": i}
+                for sid, sc, split, n in (("L", "fast", "train", 6), ("S", "normal", "train", 2),
+                                          ("T", "fast", "test", 3))
+                for i in range(n)]
+        data = make_datasets.detector_rows(rows, "fast")
+        total = Counter()
+        for r in data:
+            total[(r["split"], r["session_id"])] += r["sample_weight"]
+        # 訓練 8 個視窗、2 局：每局總權重 4，長局每個視窗 4/6，短局 4/2
+        self.assertAlmostEqual(total[("train", "L")], 4)
+        self.assertAlmostEqual(total[("train", "S")], 4)
+        train = [r["sample_weight"] for r in data if r["split"] == "train"]
+        self.assertAlmostEqual(sum(train) / len(train), 1)
+        self.assertTrue(all(r["sample_weight"] == 1 for r in data if r["split"] == "test"))
+
     def test_round_count_mismatch_rejected(self):
         windows = [window_row("F", 1, 1, 5, n=5)]
         with self.assertRaises(ValueError):

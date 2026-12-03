@@ -4,6 +4,7 @@
   正例 y=1：該異常情境（fast／jumpy／repeat）的局
   負例 y=0：normal 的局
 其他異常情境的局不放進來。三份共用同一組特徵欄與 splits.csv 的 split、fold。
+sample_weight 讓每一局份量相同（長局的視窗多，但每個視窗權重較小），同一 split 內平均為 1。
 
 用法（在專案根目錄）：
   python training/build_dataset.py data/sim -o training/output
@@ -19,7 +20,7 @@ from pathlib import Path
 DETECTORS = ("fast", "jumpy", "repeat")
 NEGATIVE = "normal"
 ID_COLUMNS = ["session_id", "player", "deck", "board", "window_id", "start_round_id",
-              "end_round_id", "scenario", "split", "fold", "y"]
+              "end_round_id", "scenario", "split", "fold", "y", "sample_weight"]
 FEATURE_COLUMNS = [
     # 盤面與進度
     "n_cards", "pairs_before_start", "unseen_before_start",
@@ -117,8 +118,17 @@ def build_rows(rounds, windows, splits):
 
 
 def detector_rows(rows, detector):
-    return [{**r, "y": int(r["scenario"] == detector)}
+    """只留該情境（y=1）與 normal（y=0）。sample_weight = 每局權重相同：
+    同一 split 內，該局每個視窗的權重 = 視窗總數 ÷（局數 × 該局視窗數），平均為 1。"""
+    data = [{**r, "y": int(r["scenario"] == detector)}
             for r in rows if r["scenario"] in (detector, NEGATIVE)]
+    per_session = Counter((r["split"], r["session_id"]) for r in data)
+    per_split = Counter(r["split"] for r in data)
+    sessions = Counter(split for split, _ in per_session)
+    for r in data:
+        r["sample_weight"] = per_split[r["split"]] / (
+            sessions[r["split"]] * per_session[(r["split"], r["session_id"])])
+    return data
 
 
 def write_table(path, rows):

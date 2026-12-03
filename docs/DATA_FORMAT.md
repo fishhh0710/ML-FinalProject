@@ -82,4 +82,6 @@
 | `benchmark/splits.csv`（進 repo） | 一局 | `session_id,player,population,source,scenario,deck,board,est_windows,split,fold`；`population` 預設全為 `human`，`split` 為 `train`／`test`，`fold` 為訓練局的 `0`–`4`、測試局空白 |
 | `benchmark/datasets/{fast,jumpy,repeat}.csv`（不進 repo） | 一個 4 回合視窗 | 識別欄、`split`、`fold`、`y`（該異常情境 = 1，normal = 0）、`sample_weight`（每局份量相同，同 split 平均 1）與視窗特徵 |
 | 預測檔（規則或模型產生） | 一個偵測器對一個視窗的判斷 | `detector,method,session_id,window_id,score,flag`；`detector` 為 `fast`／`jumpy`／`repeat`，`flag` 為 `1`／`0`／空白（資料不足） |
+| `benchmark/rules_config.json`（進 repo） | — | 規則參數：`jumpy.variants.<變體>` 為 `min_opportunities, min_skip_rate, min_skipped, min_misses, recency, min_distinct`，`jumpy.tuning` 記錄選門檻的交叉驗證成績 |
+| `rule_predictions.csv`（`rules.py predict`，不進 repo） | 一個規則變體對一個視窗的判斷 | 預測檔欄位，另加 `reason`（中文判斷理由） |
 | `metrics.csv`、`cross_trigger.csv`、`errors.csv` | 評估輸出（不進 repo） | 視窗與整局層的 precision／recall／F1／AP、各標籤觸發率、判錯清單 |

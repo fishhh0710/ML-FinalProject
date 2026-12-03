@@ -6,14 +6,37 @@
 python training/build_dataset.py data/sim -o training/output     # 回合表、視窗表
 python benchmark/make_splits.py data/sim                          # → benchmark/splits.csv
 python benchmark/make_datasets.py                                 # → benchmark/datasets/{fast,jumpy,repeat}.csv
+python benchmark/rules.py predict                                 # 規則判斷 → benchmark/output/rule_predictions.csv
 python benchmark/evaluate.py my_predictions.csv                   # → benchmark/output/
 ```
+
+各情境規則的成績與結論見 [RESULTS.md](RESULTS.md)。
 
 ## 流程
 
 1. **切分**：`splits.csv` 已放進 repo，大家用同一份。新增資料後重跑 `make_splits.py` 並 commit。
 2. **訓練、調門檻**：只用 `split=train` 的列，以 `fold` 做 5 折交叉驗證。
 3. **測試**：模型和門檻定好後，對 `split=test` 跑一次 `evaluate.py`，報告這份結果。不要看了測試成績再回頭改。
+
+## 規則判斷：`rules.py`（目前只有情境② 亂序翻牌）
+
+判斷單位是 4 個有效回合的視窗（與 `behavior_windows.csv` 同編號）。只看「翻第二張時有沒有利用已揭露的牌」，不看翻的位置跳多遠。
+
+| 判斷 | 條件（參數在 `rules_config.json`） |
+|---|---|
+| 資料不足 | 視窗內「配對牌已翻過、還能翻」的回合（機會）少於 `min_opportunities` |
+| 疑似亂序 | 略過比例 ≥ `min_skip_rate`、略過次數 ≥ `min_skipped`、重翻已知不合的牌 ≥ `min_misses`，且 4 回合翻過的不同格位 ≥ `min_distinct` |
+| `recency` | > 0 時只把配對牌在最近幾回合內翻開過的回合算成機會；0 = 不限 |
+
+分數 = 略過比例 + 重翻次數 ÷ 回合數，越大越像亂序。`rules_config.json` 放了五個變體（`a_rule` 是 A 原本的 `rule_flag`），`predict` 會全部輸出，`method` 為 `rule_<變體>`。
+
+```powershell
+python benchmark/rules.py tune                                     # 只用訓練集 5 折選門檻 → rules_config.json
+python benchmark/rules.py predict                                  # 讀 training/output/round_summary.csv
+python benchmark/rules.py predict --sessions data/sim/jumpy/某一局   # 直接從含 timeline.csv 的資料夾
+```
+
+輸出就是下方的預測檔格式，另多一欄 `reason`（給老師或提示用的中文說明，`evaluate.py` 會忽略）。即時使用時，E 可以每回合呼叫 `rules.judge(到目前為止的回合, params)`，回合是 `round_summary` 的列，回傳最近一個視窗的 `score`、`flag`、`reason`。
 
 ## `splits.csv`：一列 = 一局
 

@@ -1,0 +1,121 @@
+session_id,player,population,source,scenario,deck,board,split
+SSDViggo_20261202-232333,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,train
+SSDViggo_20261202-232411,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,train
+SSDViggo_20261202-232452,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,train
+SSDViggo_20261202-232539,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,test
+SSDViggo_20261202-232632,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,train
+SSDViggo_20261202-232738,SSDViggo,human,sim_game (mouse),normal,random16,4x4,train
+SSDViggo_20261202-232801,SSDViggo,human,sim_game (mouse),normal,random16,4x4,train
+SSDViggo_20261202-232821,SSDViggo,human,sim_game (mouse),normal,random16,4x4,train
+SSDViggo_20261202-232848,SSDViggo,human,sim_game (mouse),normal,random16,4x4,test
+SSDViggo_20261202-232909,SSDViggo,human,sim_game (mouse),normal,random16,4x4,test
+SSDViggo_20261202-232929,SSDViggo,human,sim_game (mouse),normal,random16,4x4,train
+SSDViggo_20261202-232948,SSDViggo,human,sim_game (mouse),normal,random16,4x4,train
+SSDViggo_20261202-233015,SSDViggo,human,sim_game (mouse),normal,random16,4x4,train
+SSDViggo_20261202-233056,SSDViggo,human,sim_game (mouse),normal,random16,4x4,test
+SSDViggo_20261202-233116,SSDViggo,human,sim_game (mouse),normal,random16,4x4,train
+SSDViggo_20261202-233156,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,train
+SSDViggo_20261202-233227,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,train
+SSDViggo_20261202-233318,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,test
+SSDViggo_20261202-233343,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,train
+SSDViggo_20261202-233420,SSDViggo,human,sim_game (mouse),jumpy,random16,4x4,test
+SSDViggo_20261202-233641,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,train
+SSDViggo_20261202-233841,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,test
+SSDViggo_20261202-233911,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,test
+SSDViggo_20261202-234053,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,train
+SSDViggo_20261202-234133,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,test
+SSDViggo_20261202-234246,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,train
+SSDViggo_20261202-234311,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,train
+SSDViggo_20261202-234353,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,train
+SSDViggo_20261202-234514,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,train
+SSDViggo_20261202-234550,SSDViggo,human,sim_game (mouse),repeat,random16,4x4,train
+SSDViggo_20261202-234614,SSDViggo,human,sim_game (mouse),fast,random16,4x4,test
+SSDViggo_20261202-234636,SSDViggo,human,sim_game (mouse),fast,random16,4x4,train
+SSDViggo_20261202-234653,SSDViggo,human,sim_game (mouse),fast,random16,4x4,test
+SSDViggo_20261202-234707,SSDViggo,human,sim_game (mouse),fast,random16,4x4,train
+SSDViggo_20261202-234728,SSDViggo,human,sim_game (mouse),fast,random16,4x4,train
+SSDViggo_20261202-234752,SSDViggo,human,sim_game (mouse),fast,random16,4x4,test
+SSDViggo_20261202-234825,SSDViggo,human,sim_game (mouse),fast,random16,4x4,train
+SSDViggo_20261202-234856,SSDViggo,human,sim_game (mouse),fast,random16,4x4,train
+SSDViggo_20261202-234917,SSDViggo,human,sim_game (mouse),fast,random16,4x4,train
+SSDViggo_20261202-235012,SSDViggo,human,sim_game (mouse),fast,random16,4x4,train
+Yu_20261202-152824,Yu,scripted,sim_game (scripted bot),normal,physical,2x4,train
+Yu_20261202-152825,Yu,scripted,sim_game (scripted bot),normal,physical,2x4,train
+Yu_20261202-152826,Yu,scripted,sim_game (scripted bot),normal,physical,2x4,test
+Yu_20261202-152828,Yu,scripted,sim_game (scripted bot),normal,random8,2x4,train
+Yu_20261202-152829,Yu,scripted,sim_game (scripted bot),normal,random8,2x4,train
+Yu_20261202-152830,Yu,scripted,sim_game (scripted bot),normal,random8,2x4,test
+Yu_20261202-152831,Yu,scripted,sim_game (scripted bot),normal,random16,4x4,test
+Yu_20261202-152832,Yu,scripted,sim_game (scripted bot),normal,random16,4x4,train
+Yu_20261202-152833,Yu,scripted,sim_game (scripted bot),normal,fruit,3x6,train
+Yu_20261202-152835,Yu,scripted,sim_game (scripted bot),normal,all,6x8,train
+Yu_20261202-152836,Yu,scripted,sim_game (scripted bot),fast,physical,2x4,test
+Yu_20261202-152838,Yu,scripted,sim_game (scripted bot),fast,physical,2x4,train
+Yu_20261202-152839,Yu,scripted,sim_game (scripted bot),fast,physical,2x4,train
+Yu_20261202-152840,Yu,scripted,sim_game (scripted bot),fast,random8,2x4,test
+Yu_20261202-152841,Yu,scripted,sim_game (scripted bot),fast,random8,2x4,train
+Yu_20261202-152842,Yu,scripted,sim_game (scripted bot),fast,random8,2x4,train
+Yu_20261202-152843,Yu,scripted,sim_game (scripted bot),fast,random16,4x4,test
+Yu_20261202-152845,Yu,scripted,sim_game (scripted bot),fast,random16,4x4,train
+Yu_20261202-152846,Yu,scripted,sim_game (scripted bot),fast,fruit,3x6,train
+Yu_20261202-152847,Yu,scripted,sim_game (scripted bot),fast,all,6x8,train
+Yu_20261202-152848,Yu,scripted,sim_game (scripted bot),jumpy,physical,2x4,train
+Yu_20261202-152849,Yu,scripted,sim_game (scripted bot),jumpy,physical,2x4,train
+Yu_20261202-152850,Yu,scripted,sim_game (scripted bot),jumpy,physical,2x4,test
+Yu_20261202-152851,Yu,scripted,sim_game (scripted bot),jumpy,random8,2x4,test
+Yu_20261202-152852,Yu,scripted,sim_game (scripted bot),jumpy,random8,2x4,train
+Yu_20261202-152853,Yu,scripted,sim_game (scripted bot),jumpy,random8,2x4,train
+Yu_20261202-152854,Yu,scripted,sim_game (scripted bot),jumpy,random16,4x4,test
+Yu_20261202-152855,Yu,scripted,sim_game (scripted bot),jumpy,random16,4x4,train
+Yu_20261202-152856,Yu,scripted,sim_game (scripted bot),jumpy,fruit,3x6,train
+Yu_20261202-152858,Yu,scripted,sim_game (scripted bot),jumpy,all,6x8,train
+Yu_20261202-152859,Yu,scripted,sim_game (scripted bot),repeat,physical,2x4,train
+Yu_20261202-152900,Yu,scripted,sim_game (scripted bot),repeat,physical,2x4,test
+Yu_20261202-152901,Yu,scripted,sim_game (scripted bot),repeat,physical,2x4,train
+Yu_20261202-152902,Yu,scripted,sim_game (scripted bot),repeat,random8,2x4,test
+Yu_20261202-152903,Yu,scripted,sim_game (scripted bot),repeat,random8,2x4,train
+Yu_20261202-152904,Yu,scripted,sim_game (scripted bot),repeat,random8,2x4,train
+Yu_20261202-152905,Yu,scripted,sim_game (scripted bot),repeat,random16,4x4,test
+Yu_20261202-152906,Yu,scripted,sim_game (scripted bot),repeat,random16,4x4,train
+Yu_20261202-152907,Yu,scripted,sim_game (scripted bot),repeat,fruit,3x6,train
+Yu_20261202-152909,Yu,scripted,sim_game (scripted bot),repeat,all,6x8,train
+jyunnnn_20261201-200924,jyunnnn,human,sim_game (mouse),normal,physical,2x4,train
+jyunnnn_20261201-200934,jyunnnn,human,sim_game (mouse),normal,physical,2x4,train
+jyunnnn_20261201-200943,jyunnnn,human,sim_game (mouse),normal,physical,2x4,test
+jyunnnn_20261201-201006,jyunnnn,human,sim_game (mouse),normal,random8,2x4,train
+jyunnnn_20261201-201029,jyunnnn,human,sim_game (mouse),normal,random8,2x4,train
+jyunnnn_20261201-201040,jyunnnn,human,sim_game (mouse),normal,random8,2x4,test
+jyunnnn_20261201-201542,jyunnnn,human,sim_game (mouse),normal,all,6x8,train
+jyunnnn_20261201-201637,jyunnnn,human,sim_game (mouse),normal,fruit,3x6,train
+jyunnnn_20261201-201718,jyunnnn,human,sim_game (mouse),normal,animal,4x4,train
+jyunnnn_20261201-201746,jyunnnn,human,sim_game (mouse),normal,vehicle,2x7,train
+jyunnnn_20261201-201847,jyunnnn,human,sim_game (mouse),fast,physical,2x4,train
+jyunnnn_20261201-201856,jyunnnn,human,sim_game (mouse),fast,physical,2x4,train
+jyunnnn_20261201-201904,jyunnnn,human,sim_game (mouse),fast,physical,2x4,test
+jyunnnn_20261201-201922,jyunnnn,human,sim_game (mouse),fast,random8,2x4,test
+jyunnnn_20261201-201931,jyunnnn,human,sim_game (mouse),fast,random8,2x4,train
+jyunnnn_20261201-201950,jyunnnn,human,sim_game (mouse),fast,random8,2x4,train
+jyunnnn_20261201-202445,jyunnnn,human,sim_game (mouse),fast,all,6x8,train
+jyunnnn_20261201-202526,jyunnnn,human,sim_game (mouse),fast,fruit,3x6,train
+jyunnnn_20261201-202557,jyunnnn,human,sim_game (mouse),fast,animal,4x4,train
+jyunnnn_20261201-202630,jyunnnn,human,sim_game (mouse),fast,vehicle,2x7,train
+jyunnnn_20261201-202742,jyunnnn,human,sim_game (mouse),repeat,physical,2x4,train
+jyunnnn_20261201-202754,jyunnnn,human,sim_game (mouse),repeat,physical,2x4,train
+jyunnnn_20261201-202813,jyunnnn,human,sim_game (mouse),repeat,physical,2x4,test
+jyunnnn_20261201-202831,jyunnnn,human,sim_game (mouse),repeat,random8,2x4,train
+jyunnnn_20261201-202842,jyunnnn,human,sim_game (mouse),repeat,random8,2x4,test
+jyunnnn_20261201-202852,jyunnnn,human,sim_game (mouse),repeat,random8,2x4,train
+jyunnnn_20261201-203447,jyunnnn,human,sim_game (mouse),repeat,all,6x8,train
+jyunnnn_20261201-203528,jyunnnn,human,sim_game (mouse),repeat,fruit,3x6,train
+jyunnnn_20261201-203634,jyunnnn,human,sim_game (mouse),repeat,animal,4x4,train
+jyunnnn_20261201-203702,jyunnnn,human,sim_game (mouse),repeat,vehicle,2x7,train
+jyunnnn_20261201-203813,jyunnnn,human,sim_game (mouse),jumpy,physical,2x4,train
+jyunnnn_20261201-203822,jyunnnn,human,sim_game (mouse),jumpy,physical,2x4,train
+jyunnnn_20261201-203831,jyunnnn,human,sim_game (mouse),jumpy,physical,2x4,test
+jyunnnn_20261201-203846,jyunnnn,human,sim_game (mouse),jumpy,random8,2x4,train
+jyunnnn_20261201-203915,jyunnnn,human,sim_game (mouse),jumpy,random8,2x4,test
+jyunnnn_20261201-203928,jyunnnn,human,sim_game (mouse),jumpy,random8,2x4,train
+jyunnnn_20261201-204518,jyunnnn,human,sim_game (mouse),jumpy,all,6x8,train
+jyunnnn_20261201-204559,jyunnnn,human,sim_game (mouse),jumpy,fruit,3x6,train
+jyunnnn_20261201-204633,jyunnnn,human,sim_game (mouse),jumpy,animal,4x4,train
+jyunnnn_20261201-204655,jyunnnn,human,sim_game (mouse),jumpy,vehicle,2x7,train

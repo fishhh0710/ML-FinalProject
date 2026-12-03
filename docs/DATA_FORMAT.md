@@ -72,3 +72,13 @@
 | `behavior_windows.csv` | 連續 4 個有效回合，含情境②③的視窗統計 |
 
 實拍資料可在同一資料夾加 `round_annotations.csv`（`round_id,second_flip_start_s,first_face_visible_s,pause_label`）提供人工標註的翻面起點。
+
+## 比較基準
+
+`benchmark/` 讓規則與模型用同一份切分、同一種預測格式比較，欄位與計分方式見 [benchmark/README.md](../benchmark/README.md)。
+
+| 檔案 | 一列 | 欄位 |
+|---|---|---|
+| `benchmark/splits.csv`（進 repo） | 一局 | `session_id,player,population,source,scenario,deck,board,split`；`population` 為 `human`／`scripted`，`split` 為 `train`／`test` |
+| 預測檔（規則或模型產生） | 一個偵測器對一個視窗的判斷 | `detector,method,session_id,window_id,score,flag`；`detector` 為 `fast`／`jumpy`／`repeat`，`flag` 為 `1`／`0`／空白（資料不足） |
+| `metrics.csv`、`cross_trigger.csv`、`errors.csv` | 評估輸出（不進 repo） | 視窗與整局層的 precision／recall／F1／AP、各標籤觸發率、判錯清單 |

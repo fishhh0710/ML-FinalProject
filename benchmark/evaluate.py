@@ -139,7 +139,7 @@ def session_items(records, detector, threshold):
     return items
 
 
-def evaluate(preds, windows, splits, split="test", deck="random16", session_threshold=0.5):
+def evaluate(preds, windows, splits, split="test", deck="all", session_threshold=0.5):
     selected, unknown_sessions = select_windows(windows, splits, split, deck)
     unknown_preds = sorted({k[2:] for k in preds if k[2:] not in windows})
     if unknown_preds:
@@ -222,7 +222,7 @@ def main():
     ap.add_argument("--splits", type=Path, default=Path("benchmark/splits.csv"))
     ap.add_argument("--split", choices=("test", "train", "all"), default="test",
                     help="評估哪一邊；調門檻只能看 train")
-    ap.add_argument("--deck", default="random16", help="只評估這個牌組；all = 全部")
+    ap.add_argument("--deck", default="all", help="只評估這個牌組，例如 random16；all = 全部")
     ap.add_argument("--session-threshold", type=float, default=0.5,
                     help="一局被標記視窗的比例 ≥ 這個值，就算這局有該情境")
     ap.add_argument("-o", "--out", type=Path, default=Path("benchmark/output"))

@@ -1,18 +1,19 @@
 # 情境偵測的比較基準
 
-規則（B）和模型（C）用**同一份切分、同一種預測格式、同一支評估程式**比較。模型要贏過規則才值得用。
+規則（B）和模型（C）用**同一份切分、同一份訓練資料、同一種預測格式、同一支評估程式**比較。模型要贏過規則才值得用。
 
 ```powershell
-python training/build_dataset.py data/sim -o training/output     # 視窗與真值
+python training/build_dataset.py data/sim -o training/output     # 回合表、視窗表
 python benchmark/make_splits.py data/sim                          # → benchmark/splits.csv
+python benchmark/make_datasets.py                                 # → benchmark/datasets/{fast,jumpy,repeat}.csv
 python benchmark/evaluate.py my_predictions.csv                   # → benchmark/output/
 ```
 
 ## 流程
 
-1. **切分**：`splits.csv` 已放進 repo，大家用同一份。新增資料後重跑 `make_splits.py` 並 commit；同一組既有的局切分不變。
-2. **調門檻、訓練**：只看 `split=train` 的局。需要時可用 `evaluate.py --split train` 看訓練集成績。
-3. **測試**：門檻定好後跑一次 `--split test`（預設），報告這份結果。不要看了測試成績再回頭改門檻。
+1. **切分**：`splits.csv` 已放進 repo，大家用同一份。新增資料後重跑 `make_splits.py` 並 commit。
+2. **訓練、調門檻**：只用 `split=train` 的列，以 `fold` 做 5 折交叉驗證。
+3. **測試**：模型和門檻定好後，對 `split=test` 跑一次 `evaluate.py`，報告這份結果。不要看了測試成績再回頭改。
 
 ## `splits.csv`：一列 = 一局
 
@@ -20,15 +21,45 @@ python benchmark/evaluate.py my_predictions.csv                   # → benchmar
 |---|---|
 | `session_id` | 同 `training/build_dataset.py`（資料夾名稱） |
 | `player` | 玩家代號 |
-| `population` | `human` 或 `scripted`（`meta.json` 的 `source` 含 `scripted`）。腳本資料一律分開報，不算主要成績 |
+| `population` | 預設一律 `human`（三位玩家的資料都當真人）。加 `--separate-scripted` 時，`source` 含 `scripted` 的局標 `scripted`，自成一組、分開報 |
 | `source`、`scenario`、`deck`、`board` | 取自 `meta.json`；沒有 meta 時 `scenario` 用 `labels.csv` 最常見的標籤 |
+| `est_windows` | 約略的視窗數（翻開次數 ÷ 2 − 3），只用來平衡切分 |
 | `split` | `train` / `test` |
+| `fold` | 訓練局的折號 `0`–`4`；測試局空白 |
 
-**依局切（預設）**：在每個「族群 × 玩家 × 牌組 × 情境」組內抽 `round(n × 0.3)` 局當測試。組內至少 2 局時兩邊各至少 1 局；只有 1 局的組全放訓練。同一局的回合與視窗都在同一邊。
+**依局切（預設 0.8 / 0.2、5 折）**：同一局的回合與視窗都在同一邊、同一折，避免重疊視窗把答案洩漏到測試集。
 
-**依玩家切**：`--by player --test-players jyunnnn`。等 4×4 隨機牌組有兩位以上真人時改用這個，才能看換人後是否還準。
+- 每個「玩家 × 情境」組內取 `round(n × 0.2)` 局當測試（每組 10 局 → 2 局）。各局長度差很多（6×8 盤面一局可有上百個視窗），所以在所有組合中挑「測試視窗數最接近全組 20%」的那組局。
+- 訓練局由長到短分到 5 折：每組在各折的局數最多差 1，同情境各折視窗數盡量平均。
+- 參數：`--test-frac`、`--folds`、`--seed`、`--window`。
 
-目前（2026-12-03）4×4 隨機牌組的真人資料只有 SSDViggo 一位：訓練 28 局、測試 12 局（四個情境各 3 局）。
+**依玩家切**：`--by player --test-players jyunnnn`，整位玩家放進測試集，其餘玩家照上面分折。用來看換人後是否還準。
+
+## 三份訓練資料：`benchmark/datasets/{fast,jumpy,repeat}.csv`
+
+一列 = 一個 4 回合視窗。每份只含兩種局：
+
+| 檔案 | 正例 `y=1` | 負例 `y=0` |
+|---|---|---|
+| `fast.csv` | 情境① 翻牌太快（`fast`）的局 | `normal` 的局 |
+| `jumpy.csv` | 情境② 亂翻（`jumpy`）的局 | `normal` 的局 |
+| `repeat.csv` | 情境③ 一直翻同一張（`repeat`）的局 | `normal` 的局 |
+
+其他異常情境的局不放進來。三份的 `normal` 視窗相同，特徵欄也相同，各模型自己挑要用哪些。
+
+**識別欄（不是特徵）**：`session_id, player, deck, board, window_id, start_round_id, end_round_id, scenario, split, fold, y`
+
+**特徵欄**（來自 `behavior_windows.csv` 與視窗內各回合的 `round_summary.csv`；缺值空白）：
+
+| 類別 | 欄位 |
+|---|---|
+| 盤面與進度 | `n_cards`、`pairs_before_start`、`unseen_before_start`（視窗第一回合開始前） |
+| 情境① 停頓 | `pause_n`、`pause_mean`、`pause_median`、`pause_min`、`pause_max`、`pause_std`（4 回合的 `pause_s`）、`confirmed_gap_median`、`second_look_median` |
+| 情境② 已揭露資訊 | `known_opportunities`、`used_known`、`skipped_known`、`skip_rate`（略過 ÷ 機會）、`repeated_known_misses`、`new_card_flips`、`matches` |
+| 情境③ 重複翻格 | `distinct_slots`、`max_slot_repeat`、`flip_spread`、`unseen_available`、`repeats_prev_sum`、`rounds_with_repeat`（有重複上回合格位的回合數）、`slot_prev_flips_mean` |
+| 指認 | `point_count_sum`、`point_dwell_sum`、`pointed_before_flip_sum` |
+
+`behavior_windows.csv` 的 `rule_flag` 是規則輸出，刻意不放進特徵，讓模型和規則分開比。`--deck random16` 可只用某個牌組。
 
 ## 預測檔：一列 = 一個偵測器對一個視窗的判斷
 
@@ -44,23 +75,23 @@ jumpy,rule_v1,SSDViggo_20261202-232333,3,,
 | `detector` | `fast`（情境①）、`jumpy`（情境②）、`repeat`（情境③） |
 | `method` | 自訂名稱，例如 `rule_v1`、`model_rf`。同一檔可放多種方法 |
 | `session_id`、`window_id` | 對應 `behavior_windows.csv`；視窗參數（預設 4 回合）要和產生真值時相同 |
-| `score` | 越大越像該情境；可空白。用來算 AP，規則的分數也請給連續值（例如停頓秒數取負號） |
+| `score` | 越大越像該情境；可空白。用來算 AP，規則的分數也請給連續值（例如停頓秒數取負號），模型給機率 |
 | `flag` | `1` 是、`0` 否、**空白 = 資料不足不判斷** |
 
 同一個 `(detector, method, session_id, window_id)` 只能出現一次。可以只給測試集的視窗；評估範圍內沒給預測的視窗當作不判斷，並記在 `n_missing`。
 
 ## 計分
 
-每個偵測器是一個二元判斷：**該情境的視窗 = 正例，`normal` 視窗 = 負例**。其他情境的視窗不進主要成績，改列在誤觸表。真值取 `behavior_windows.csv` 的 `window_label`（模擬資料是整局同一個標籤）。
+每個偵測器是一個二元判斷，和訓練資料一致：**該情境的視窗 = 正例，`normal` 視窗 = 負例**。其他情境的視窗不進主要成績，改列在誤觸表。真值取 `behavior_windows.csv` 的 `window_label`（模擬資料是整局同一個標籤）。
 
-`evaluate.py` 預設只評估 `--split test`、`--deck random16`；`--deck all` 評估全部牌組。輸出三個檔：
+`evaluate.py` 預設評估 `--split test`、全部牌組；`--deck random16` 只評估某個牌組。輸出三個檔：
 
 **`metrics.csv`**：`level` × `group` × `detector` × `method` 一列。
 
 | 欄位 | 說明 |
 |---|---|
 | `level` | `window`：每個視窗一筆。`session`：一局中被判斷的視窗裡，標記比例 ≥ `--session-threshold`（預設 0.5）就算這局有該情境，真值用整局情境 |
-| `group` | `human`、`scripted`，以及逐玩家 `human/SSDViggo` 等 |
+| `group` | `population`（預設只有 `human`），以及逐玩家 `human/SSDViggo` 等 |
 | `n_pos`、`n_neg` | 正例、負例數 |
 | `n_missing` | 沒有預測的視窗數（只在 window 層） |
 | `abstain_pos`、`abstain_neg`、`coverage` | 資料不足的數量；有判斷的比例 |
@@ -76,4 +107,5 @@ jumpy,rule_v1,SSDViggo_20261202-232333,3,,
 ## 限制
 
 - 模擬標籤是演的人整局自選，一局裡也有看起來正常的視窗，視窗層的成績會被這些雜訊拉低；整局層比較穩，但局數少。
-- 目前只有一位真人有 4×4 隨機資料，依局切的成績只代表「同一位玩家的其他局」，不代表新玩家。
+- Yu 的 40 局是腳本產生（`source` = `sim_game (scripted bot)`），目前依要求當真人資料使用；`--separate-scripted` 可分開。
+- 少數 6×8 盤面的局視窗特別多（單局可達 230 個），會讓某一折或測試集的視窗數偏多，模型也容易被這幾局主導。訓練時可考慮依局加權（每局權重 1 ÷ 該局視窗數）或用 `--deck` 排除。

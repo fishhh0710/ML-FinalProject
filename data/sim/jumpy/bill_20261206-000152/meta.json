@@ -1,0 +1,32 @@
+{
+ "player": "bill",
+ "scenario": "jumpy",
+ "deck": "animal",
+ "seed": 362612,
+ "rows": 4,
+ "cols": 4,
+ "layout": {
+  "S01": "frog_2",
+  "S02": "koala_2",
+  "S03": "monkey_2",
+  "S04": "pig_2",
+  "S05": "monkey_1",
+  "S06": "kangaroo_2",
+  "S07": "zebra_2",
+  "S08": "koala_1",
+  "S09": "elephant_1",
+  "S10": "pig_1",
+  "S11": "frog_1",
+  "S12": "zebra_1",
+  "S13": "kangaroo_1",
+  "S14": "lion_2",
+  "S15": "elephant_2",
+  "S16": "lion_1"
+ },
+ "turns": 31,
+ "pairs_found": 8,
+ "finished": true,
+ "duration_s": 67.077,
+ "created": "2026-12-06T00:01:52",
+ "source": "sim_game (mouse)"
+}

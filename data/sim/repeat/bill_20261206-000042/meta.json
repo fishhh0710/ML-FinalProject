@@ -1,0 +1,32 @@
+{
+ "player": "bill",
+ "scenario": "repeat",
+ "deck": "animal",
+ "seed": 188934,
+ "rows": 4,
+ "cols": 4,
+ "layout": {
+  "S01": "elephant_1",
+  "S02": "monkey_2",
+  "S03": "kangaroo_1",
+  "S04": "zebra_1",
+  "S05": "kangaroo_2",
+  "S06": "pig_1",
+  "S07": "frog_2",
+  "S08": "koala_1",
+  "S09": "zebra_2",
+  "S10": "koala_2",
+  "S11": "lion_2",
+  "S12": "lion_1",
+  "S13": "frog_1",
+  "S14": "monkey_1",
+  "S15": "elephant_2",
+  "S16": "pig_2"
+ },
+ "turns": 35,
+ "pairs_found": 8,
+ "finished": true,
+ "duration_s": 83.856,
+ "created": "2026-12-06T00:00:42",
+ "source": "sim_game (mouse)"
+}

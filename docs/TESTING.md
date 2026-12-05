@@ -33,7 +33,7 @@ $LASTEXITCODE
 python -m pytest tests
 ```
 
-17 項，ASR 用 mock，不需要模型。涵蓋 24 種牌名比對、肯定／否定句表、兩兩卡名不混淆、`config.json` 與 `sim_game/assets/cards/cards.json` 一致、VAD、WebSocket 端到端。真 Whisper 與麥克風需手動驗證：`python -m mcd.server`，開 http://127.0.0.1:8000。已用電腦合成語音（macOS Meijia）對真 Whisper `base` 測過 24 種牌各兩句（「這是X」「這不是X」），47/48 正確。這不是孩童聲音，也不含環境噪音。
+25 項，ASR 用 mock，不需要模型。涵蓋 24 種牌名比對、唸對檢查（唸對、唸錯、聽不出牌名、沒唸、否定句與翻牌前不算）、肯定／否定句表、兩兩卡名不混淆、`config.json` 與 `sim_game/assets/cards/cards.json` 一致、VAD、WebSocket 端到端。真 Whisper 與麥克風需手動驗證：`python -m mcd.server`，開 http://127.0.0.1:8000。已用電腦合成語音（macOS Meijia）對真 Whisper `base` 測過 24 種牌各兩句（「這是X」「這不是X」），47/48 正確。這不是孩童聲音，也不含環境噪音。
 
 ## 2026-11-23 結果
 

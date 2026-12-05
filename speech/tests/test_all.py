@@ -199,3 +199,83 @@ def _ws_body(c):
     labs = [e["payload"]["label"] for e in seen if e["type"] == "speech.label"]
     assert "檸檬" in labs and "非葡萄" in labs
     assert "strategy" in c.get("/api/export.csv").text
+
+
+# ---- 唸對檢查（SayCheck）：翻出一張牌，看有沒有唸出來、唸對沒 ----
+from mcd.modules.say_check import SayCheck
+
+
+def _say_setup():
+    t = [0.0]
+    bus = EventBus(clock=lambda: t[0])
+    sc = SayCheck(bus, CFG); sc.start()
+    sp = SpeechModule(bus, CFG, CFG["cards"], MockTranscriber())
+    return t, bus, sc, sp
+
+
+def _results(bus):
+    return [e.payload["result"] for e in bus.history if e.type == "say.check"]
+
+
+def _flip(bus, kind):
+    c = next(c for c in CFG["cards"] if c["id"] == kind)
+    bus.emit("game", "game.flip", {"card_id": c["id"], "name": c["name"], "row": 0, "col": 0})
+
+
+def test_say_check_correct():
+    t, bus, sc, sp = _say_setup()
+    _flip(bus, "elephant"); t[0] = 2; sp.handle_text("這是大象")
+    assert _results(bus) == ["correct"]
+
+
+def test_say_check_wrong_is_recorded():
+    t, bus, sc, sp = _say_setup()
+    _flip(bus, "elephant"); t[0] = 2; sp.handle_text("這是獅子")
+    ev = [e for e in bus.history if e.type == "say.check"][0].payload
+    assert ev["result"] == "wrong" and ev["expected_card_id"] == "elephant" and ev["heard_card_id"] == "lion"
+    assert ev["heard_name"] == "獅子" and ev["latency_s"] == 2
+    t[0] = 30; sc.tick()
+    assert _results(bus) == ["wrong"]               # 已記錄錯誤，逾時不再重複記一筆
+
+
+def test_say_check_wrong_then_corrected_keeps_both():
+    t, bus, sc, sp = _say_setup()
+    _flip(bus, "elephant"); t[0] = 2; sp.handle_text("獅子"); t[0] = 4; sp.handle_text("不對，是大象")
+    assert _results(bus) == ["wrong", "correct"]
+
+
+def test_say_check_no_answer_after_window():
+    t, bus, sc, sp = _say_setup()
+    _flip(bus, "elephant"); t[0] = 9; sc.tick(); assert _results(bus) == []
+    t[0] = 11; sc.tick(); t[0] = 20; sc.tick()
+    assert _results(bus) == ["no_answer"]
+
+
+def test_say_check_spoke_but_no_card_name():
+    t, bus, sc, sp = _say_setup()
+    _flip(bus, "zebra"); t[0] = 2; sp.handle_text("這是白馬"); t[0] = 11; sc.tick()
+    ev = [e for e in bus.history if e.type == "say.check"][0].payload
+    assert ev["result"] == "unrecognized" and "白馬" in ev["heard_text"]
+
+
+def test_say_check_ignores_negation_and_speech_before_flip():
+    t, bus, sc, sp = _say_setup()
+    sp.handle_text("大象")                              # 翻牌前說的，不算
+    _flip(bus, "elephant"); t[0] = 2; sp.handle_text("這不是大象")
+    assert _results(bus) == []
+
+
+def test_say_check_next_flip_closes_previous_card():
+    t, bus, sc, sp = _say_setup()
+    _flip(bus, "elephant"); t[0] = 3; _flip(bus, "lion"); t[0] = 4; sp.handle_text("獅子")
+    assert _results(bus) == ["no_answer", "correct"]
+
+
+def test_say_check_export_csv():
+    t, bus, sc, sp = _say_setup()
+    _flip(bus, "elephant"); t[0] = 2; sp.handle_text("獅子")
+    rows = timeline.export_say_csv(bus).strip().splitlines()
+    assert rows[0] == "t,flip_t,expected_card_id,result,heard_card_id,heard_name,heard_text,latency_s"
+    assert rows[1].split(",")[2:5] == ["elephant", "wrong", "lion"]
+    c = TestClient(create_app(CFG, asr="mock"))
+    assert c.get("/api/export_say.csv").text.startswith("t,flip_t")

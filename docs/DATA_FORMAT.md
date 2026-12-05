@@ -57,7 +57,7 @@
 
 - `strategies.csv`：欄位 `t,module,strategy,confidence,evidence`。`t` 是語音伺服器啟動或按「開始／重設」後的秒數，**與 `time_s` 不同源**，合併兩邊要先離線對時。
 - `session.json`：完整事件陣列，每筆 `{t, module, type, payload}`。`speech.label` 的 payload 有 `label`（例如 `大象`、`非斑馬`）、`card_id`（牌種類，如 `elephant`，**沒有** `_1`、`_2` 尾碼）、`negated`、`question`、`rhetorical`、`heard`、`score`、`text`。
-- 目前沒有「唸對」欄位，不比對說出的牌和當下翻開的牌。
+- `say_check.csv`（`/api/export_say.csv`）：網頁 demo 的唸牌測驗結果，欄位 `t,flip_t,expected_card_id,result,heard_card_id,heard_name,heard_text,latency_s`。`result` 為 `correct`、`wrong`、`unrecognized`、`no_answer`；`t` 與 `flip_t` 同樣是語音伺服器時間，`t` 是辨識完成時間。`session.json` 內是 `say.check` 事件。只有網頁 demo 的 `game.flip` 會觸發，實體牌的 `timeline.csv` 尚未接上。
 
 ## 模擬遊戲與訓練資料表
 

@@ -23,13 +23,17 @@ input[type=text]{flex:1;min-width:140px;font:inherit;padding:6px 8px;border:1px 
 #tr,#tl{max-height:230px;overflow:auto;font-size:14px}
 .ev{padding:4px 0;border-bottom:1px dashed var(--line)}
 .tag{display:inline-block;padding:0 7px;border-radius:9px;font-size:12px;color:#fff;margin-right:6px}
+#qcard{font-size:48px;text-align:center;padding:26px 0;margin:8px 0;border:2px dashed var(--line);border-radius:12px;background:#fff7d6}
+#qres{font-size:20px;min-height:32px;margin:6px 0}
+.ok{color:#12a150}.bad{color:#e5484d}.warn{color:#b45309}
 .tag.pos{background:#12a150}.tag.neg{background:#e5484d}.lab{margin-top:2px}
 .verbal_naming{background:#3b6df0}.finger_pointing{background:#12a150}.repeated_looking{background:#b45309}.systematic_flip_order{background:#8b5cf6}
 #st{font-size:13px}
+.hid{display:none}
 </style></head><body>
 <header><h1>🕵️ 記憶翻牌小偵探 · 語音辨識模組 Demo</h1><small id="st">連線中…</small></header>
 <main>
-<section>
+<section class="hid">
   <h2>① 遊戲（暫代 江宇綸 的平板遊戲）— 點牌 = 送出 game.flip</h2>
   <div class="row"><button class="p" id="start">開始 / 重設</button>
     <select id="cat" title="牌組類別"></select>
@@ -43,7 +47,7 @@ input[type=text]{flex:1;min-width:140px;font:inherit;padding:6px 8px;border:1px 
   <div class="row"><input type="text" id="say" placeholder="沒有麥克風/模型時：打字模擬孩子說的話，例如「我看到大象」"><button id="sayb">送出</button></div>
   <h2>最近 30 秒的句子與判讀</h2><div id="tr"></div>
 </section>
-<section>
+<section class="hid">
   <h2>③ 模擬其他組員模組（真的模組接上後就不需要）</h2>
   <div class="row">
     <button data-inj="finger_pointing">👉 手指指牌（姜語綺）</button>
@@ -53,6 +57,13 @@ input[type=text]{flex:1;min-width:140px;font:inherit;padding:6px 8px;border:1px 
   <div class="row"><a href="/api/export.csv"><button>下載策略 CSV</button></a><a href="/api/export.json"><button>下載完整事件 JSON</button></a></div>
 </section>
 <section>
+  <h2>唸牌測驗：出一張牌，唸出牌名；唸錯會記錄</h2>
+  <div class="row"><button class="p" id="qnext">出一張牌</button><small class="mut">牌種依上面選的類別；10 秒內要唸出來（可打字模擬）</small></div>
+  <div id="qcard">按「出一張牌」</div><div id="qres"></div>
+  <h2>唸錯 / 沒唸出來的紀錄</h2><div id="qlog"></div>
+  <div class="row"><a href="/api/export_say.csv"><button>下載唸牌 CSV</button></a></div>
+</section>
+<section class="hid">
   <h2>④ Strategy Timeline（給老師看）</h2><div id="tl"></div>
 </section>
 </main>
@@ -100,10 +111,25 @@ function onEvent(ev){
     const q=(p.question?" 問句":"")+(p.rhetorical?" 反問=肯定":"");
     lastRow.querySelector(".lab").insertAdjacentHTML("beforeend",
       `<span class="tag ${p.negated?"neg":"pos"}">${esc(p.label)}</span><span class=mut>${esc(p.heard)}${q}</span> `)}
+  else if(ev.type=="say.check"){sayResult(ev,p,t)}
   else if(ev.type=="strategy"){add("tl",`<span class="tag ${p.strategy}">${LABEL[p.strategy]||p.strategy}</span><span class=mut>${t} · ${ev.module} · conf ${p.confidence}</span><br>${esc(p.evidence||"")}`)}
   else if(ev.type=="prompt"){const el=$("prompt");el.style.display="block";el.textContent="🐶 小偵探說："+p.text;add("tl",`<span class=mut>${t}</span> 💡 角色提示：${esc(p.text)}`);setTimeout(()=>el.style.display="none",8000)}
-  else if(ev.type=="game.start"){lastRow=null;srv=0;srvAt=performance.now();$("tr").innerHTML="";$("tl").innerHTML="";$("prompt").style.display="none"}
+  else if(ev.type=="game.start"){lastRow=null;srv=0;srvAt=performance.now();$("tr").innerHTML="";$("tl").innerHTML="";$("qlog").innerHTML="";$("qres").textContent="";$("qcard").textContent="按「出一張牌」";$("prompt").style.display="none"}
 }
+// ---- 唸牌測驗 ----
+const RES={correct:["✅ 唸對了","ok"],wrong:["❌ 唸錯了","bad"],unrecognized:["❓ 有說話但聽不出牌名","warn"],no_answer:["⏰ 沒有唸出來","warn"]};
+function sayResult(ev,p,t){
+  const [txt,cls]=RES[p.result]||[p.result,""];
+  const extra=p.result=="wrong"?`（說成「${esc(p.heard_name)}」，答案是「${esc(p.expected_name)}」）`:
+    p.result=="correct"?`（${p.latency_s} 秒）`:p.result=="unrecognized"?`（聽到：${esc(p.heard_text)}；答案是「${esc(p.expected_name)}」）`:`（答案是「${esc(p.expected_name)}」）`;
+  $("qres").innerHTML=`<span class="${cls}">${txt}</span> <small class=mut>${extra}</small>`;
+  if(p.result!="correct")add("qlog",`<span class="${cls}">${txt}</span> <span class=mut>${t}</span><br>牌：${esc(p.expected_name)}　${extra}`);
+}
+$("qnext").onclick=()=>{
+  const cat=$("cat").value, pool=cfg.cards.filter(c=>!cat||c.category==cat), c=pool[Math.floor(Math.random()*pool.length)];
+  $("qcard").textContent=c.name; $("qres").textContent="請唸出牌名…";
+  inject("game","game.flip",{card_id:c.id,name:c.name,category:c.category,row:0,col:0});
+};
 // ---- 30 s window for the sentence list ----
 const WIN=30; let lastRow=null, srv=0, srvAt=performance.now();
 function seen(t){ if(t>srv){srv=t;srvAt=performance.now()} }

@@ -1,4 +1,7 @@
 {
+  "say_check": {
+    "window_s": 10.0
+  },
   "session": {
     "prompt_idle_seconds": 20,
     "prompt_text": "你剛剛看到了什麼？可以大聲說出來嗎？"
@@ -60,6 +63,7 @@
   },
   "modules": [
     "mcd.modules.flip_order:FlipOrderDetector",
-    "mcd.modules.prompt_trigger:PromptTrigger"
+    "mcd.modules.prompt_trigger:PromptTrigger",
+    "mcd.modules.say_check:SayCheck"
   ]
 }

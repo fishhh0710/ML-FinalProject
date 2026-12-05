@@ -93,6 +93,11 @@ def create_app(cfg: dict | None = None, asr: str | None = None, transcriber=None
         return PlainTextResponse(timeline.export_csv(bus), media_type="text/csv; charset=utf-8",
                                  headers={"Content-Disposition": "attachment; filename=strategies.csv"})
 
+    @app.get("/api/export_say.csv")
+    def export_say_csv():
+        return PlainTextResponse(timeline.export_say_csv(bus), media_type="text/csv; charset=utf-8",
+                                 headers={"Content-Disposition": "attachment; filename=say_check.csv"})
+
     @app.websocket("/ws")
     async def ws(ws: WebSocket):
         await ws.accept()

@@ -64,8 +64,24 @@ python -m pytest tests               # 測試（與根目錄的 unittest 分開�
 CSV/JSON 只有按 UI 下載按鈕或開 `/api/export.csv`、`/api/export.json` 才會產生，不會自動寫檔。
 
 ## 測試狀態（誠實版）
-- `pytest tests`：16 項通過（24 種卡名與別名、簡繁/同音、肯定否定句表、兩兩卡名不混淆、VAD、語音→策略、prompt、順序偵測、WebSocket 端到端，ASR 用 mock）。
-- 尚未做：「唸對」判定（把說出的卡名和 `game.flip` 翻開的那張比對）。目前只輸出被唸到的牌，不比對是否為當下翻開的牌。
+- `pytest tests`：25 項通過（24 種卡名、簡繁/同音、肯定否定句表、兩兩卡名不混淆、VAD、語音→策略、prompt、順序偵測、唸對檢查、WebSocket 端到端，ASR 用 mock）。
+
+## 唸牌測驗（唸對檢查）
+
+網頁只顯示「語音輸入」和「唸牌測驗」。原本的遊戲格、模擬其他組員、Strategy Timeline 區塊用 `web/index.html` 的 `class="hid"` 隱藏，拿掉該 class 就會恢復（隱藏時類別固定為全部 24 種）。
+
+網頁的「唸牌測驗」按「出一張牌」會送出 `game.flip`，`mcd/modules/say_check.py` 的 `SayCheck` 在 10 秒內（`config.json` 的 `say_check.window_s`）比對說出的牌名，每張牌輸出 `say.check` 事件：
+
+| result | 意思 |
+|---|---|
+| `correct` | 唸出翻開的那張牌 |
+| `wrong` | 唸成別張牌（每次都記錄，之後改口唸對仍會另記 `correct`） |
+| `unrecognized` | 有說話但找不到任何牌名（例如 Whisper 把斑馬聽成白馬） |
+| `no_answer` | 整個視窗都沒開口 |
+
+否定句（「這不是大象」）和翻牌前說的話不算。時間是辨識完成的時間，比開口晚「句子長度＋辨識時間」。下載「唸牌 CSV」得到 `say_check.csv`。
+
+- 尚未做：和實體牌的 `timeline.csv` 對時。「唸對」的視窗長度與「唸成別張算不算錯」目前是預設值，尚未經研究設計確認。
 - **未驗證**：真實 Whisper 辨識（開發環境抓不到模型）、網頁在真實瀏覽器的表現與麥克風擷取（只檢查了 JS 語法）。
   請先用 `--asr mock` 確認介面，再切真 Whisper；若辨識怪，先把 `model_size` 調成 `small`。
 - 已知風險：Whisper 對 4–6 歲童音未驗證（提案已列為風險）；卡名目前是示範用，請改 `config.json`。

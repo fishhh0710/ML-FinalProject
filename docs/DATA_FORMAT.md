@@ -51,6 +51,14 @@
 
 **標註影片**：`--output`／`-o` 可設定輸出路徑，影片輸入預設 `<stem>_hands.mp4`，相機需明示。`mp4v` 編碼，以影格寫入，不含音訊或右側回合/除錯面板。
 
+## 語音模組匯出（`speech/`）
+
+語音 demo 只在使用者按網頁的下載按鈕（或開 `/api/export.csv`、`/api/export.json`）時才產生，不會自動寫檔，也不是 `timeline.csv` 的格式。`.gitignore` 預設會擋 `*.csv`。
+
+- `strategies.csv`：欄位 `t,module,strategy,confidence,evidence`。`t` 是語音伺服器啟動或按「開始／重設」後的秒數，**與 `time_s` 不同源**，合併兩邊要先離線對時。
+- `session.json`：完整事件陣列，每筆 `{t, module, type, payload}`。`speech.label` 的 payload 有 `label`（例如 `大象`、`非斑馬`）、`card_id`（牌種類，如 `elephant`，**沒有** `_1`、`_2` 尾碼）、`negated`、`question`、`rhetorical`、`heard`、`score`、`text`。
+- 目前沒有「唸對」欄位，不比對說出的牌和當下翻開的牌。
+
 ## 模擬遊戲與訓練資料表
 
 **模擬情境紀錄**：`sim_game/app.py` 的「模擬情境」模式，每局存成 `data/sim/<情境>/<玩家>_<日期-時間>/`。情境資料夾為 `normal`、`fast`、`jumpy`、`repeat`。

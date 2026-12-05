@@ -1,0 +1,71 @@
+# 記憶翻牌小偵探 – 語音辨識模組 Demo 框架（邱宇晨）
+
+可暫時 demo 的框架；其他組員的模組之後用「事件」接進來即可。
+
+這個資料夾自成一套，不依賴也不修改手部追蹤的程式。依賴放在 `speech/requirements.txt`，和根目錄的 `requirements.txt` 分開，請用獨立的虛擬環境。
+卡名清單與 [sim_game/assets/cards/cards.json](../sim_game/assets/cards/cards.json) 一致，測試會檢查。
+
+## 執行
+在 `speech/` 資料夾內執行：
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m mcd.server                 # 真 Whisper（第一次會下載模型，base 約 150MB）
+python -m mcd.server --asr mock      # 不下載模型，只用「打字模擬說話」
+python -m pytest tests               # 測試（與根目錄的 unittest 分開跑）
+```
+開 http://127.0.0.1:8000 → 按「開始/重設」→ 點牌 → 按「開始收音」說「我看到大象」，
+或在輸入框打字。Timeline 會出現 `口說命名`；超過 20 秒沒有任何策略會跳出角色提示。
+設定都在 `config.json`（卡名、Whisper 大小 tiny/base/small、VAD 門檻、提示秒數）。
+麥克風需要 localhost 或 https。
+
+## 事件格式（所有模組的唯一介面，見 `mcd/events.py`）
+`{t, module, type, payload}`
+
+| type | payload | 誰送 |
+|---|---|---|
+| `game.start` / `game.stop` / `game.flip` | flip: `{card_id,name,row,col}` | 遊戲（江宇綸） |
+| `speech.transcript` | `{text}` | 語音（我） |
+| `speech.label` | `{label,card_id,negated,question,rhetorical,heard,score,text}`，label 例：`檸檬`、`非葡萄` | 語音（我） |
+| `strategy` | `{strategy,confidence,evidence}` | 任何偵測器 |
+| `prompt` | `{text}` | prompt trigger（陳柏余） |
+
+`strategy` 的值：`finger_pointing` `verbal_naming` `repeated_looking` `systematic_flip_order`
+
+## 組員怎麼接
+1. 寫一個繼承 `mcd.modules.base.Module` 的類別（建構子 `(bus, cfg)`），用
+   `self.bus.emit_strategy("hand", "finger_pointing", 0.8, "index finger on card 3")`。
+2. 在 `config.json` 的 `modules` 加一行 `"你的套件.檔案:類別名"`。
+3. 不想動 repo：從別的程式連 WebSocket `/ws` 送
+   `{"type":"inject","event":{"module":"hand","type":"strategy","payload":{...}}}`。
+`flip_order.py`、`prompt_trigger.py` 是可直接替換的簡單版本。
+
+## 卡牌與比對（`config.json` 的 `cards`、`mcd/speech/matcher.py`）
+共 24 種牌（與 ML-FinalProject `sim_game/assets/cards/cards.json` 的 `kind` 一致，`id` = kind）：
+水果 9（檸檬 葡萄 西瓜 香蕉 石榴 香瓜 橘子 莓果 奇異果）、動物 8（袋鼠 無尾熊 青蛙 猴子 豬 大象 獅子 斑馬）、
+交通工具 7（汽車 公車 火車 飛機 腳踏車 船 直升機）。目前只用正式名稱，不收口語別名（`aliases` 欄位仍可加，比對到別名會回報正式名稱）。網頁牌桌可選類別，每局從所選類別隨機抽 `rows×cols÷2` 種。
+- 2 字以上卡名：無聲調拼音比對。完全同音（含簡繁）算 1.0；否則逐音節計分，平均 ≥ `fuzzy_threshold` 且每個音節 ≥ 0.75 才算（例：獅紙→獅子）。
+  逐音節計分是因為擴到 24 種後，整串字母比對會讓「不是」(bushi) 命中「巴士」、「天氣很」命中「汽車」。
+- 單字卡名（豬、船）：只做字面比對，不比拼音，否則「主要」「穿」會被當成豬、船。Whisper 常輸出簡體，所以「豬」另收「猪」（`matcher.py` 的 `SIMPLIFIED_SINGLE`）。
+- 重疊時取分數高、再取較長者。
+- `tests/test_all.py` 有「兩兩卡名不可混淆」檢查；之後新增卡名或別名若跑不過，代表它跟別張牌太像。
+
+## 肯定／否定判斷（`mcd/speech/judge.py`）
+規則式，逐張被提到的牌判斷：
+「這是檸檬」→`檸檬`；「不像葡萄」→`非葡萄`；「不是葡萄，是檸檬」→`非葡萄`+`檸檬`；
+單說「檸檬」→`檸檬`；「是不是檸檬／檸檬嗎」→`檸檬`（question=true）；「這不是檸檬嗎」→`檸檬`（反問視為肯定）。
+測試句子表在 `tests/test_all.py` 的 `CASES`，把你們錄到的真實句子加進去驗證。
+`judge()` 是獨立函式，之後可換成 LLM 判斷而不影響其他部分。已知限制：很口語、結構鬆散的句子可能判錯。
+
+## Demo 介面
+逐字稿區只顯示最近 30 秒的句子，每句後面接判讀標籤（綠=肯定、紅=否定）；`web/index.html` 的 `WIN` 可改秒數。Strategy Timeline 仍保留完整紀錄。
+
+## 匯出
+CSV/JSON 只有按 UI 下載按鈕或開 `/api/export.csv`、`/api/export.json` 才會產生，不會自動寫檔。
+
+## 測試狀態（誠實版）
+- `pytest tests`：16 項通過（24 種卡名與別名、簡繁/同音、肯定否定句表、兩兩卡名不混淆、VAD、語音→策略、prompt、順序偵測、WebSocket 端到端，ASR 用 mock）。
+- 尚未做：「唸對」判定（把說出的卡名和 `game.flip` 翻開的那張比對）。目前只輸出被唸到的牌，不比對是否為當下翻開的牌。
+- **未驗證**：真實 Whisper 辨識（開發環境抓不到模型）、網頁在真實瀏覽器的表現與麥克風擷取（只檢查了 JS 語法）。
+  請先用 `--asr mock` 確認介面，再切真 Whisper；若辨識怪，先把 `model_size` 調成 `small`。
+- 已知風險：Whisper 對 4–6 歲童音未驗證（提案已列為風險）；卡名目前是示範用，請改 `config.json`。

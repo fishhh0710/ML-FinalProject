@@ -92,14 +92,6 @@ python benchmark/evaluate.py benchmark/output/svm_predictions.csv
 | `memory_load_mean` | 翻過、還沒配對的格數（玩家需要記住的牌數） | 4 回合平均 | 無 |
 | `n_cards` | — | 盤面列數 × 行數 | 無 |
 
-**小例子**（2×4 盤面，前 3 回合）
-
-| 回合 | 第一張 | 第二張 | 結果 | 這回合的值 |
-|---|---|---|---|---|
-| 1 | S01 檸檬 | S02 葡萄 | 失配 | 沒有機會；記憶負擔 0 |
-| 2 | S03 葡萄 | S04 香蕉 | 失配 | 葡萄的配對牌 S02 已知 → 有機會但略過；隨機翻中 1/7（8 − 0 − 1 = 7 格可選）→ lift = 0 − 1/7；S02 距今 1 回合，算進 `recent_skip_rate`；記憶負擔 2 |
-| 3 | S01 檸檬 | S02 葡萄 | 失配 | 和第 1 回合一模一樣 → `repeat_same_pair` = 1；第一張檸檬的另一張還沒出現過 → `first_known_no_partner` = 1；檸檬沒有配對牌 → 沒有機會；S01、S02 之前各翻過 1 次；記憶負擔 4 |
-
 **訓練**：只用訓練集。20 組參數（線性核 `C` ∈ {0.01, 0.1, 1, 10}；RBF 核 `C` ∈ {0.1, 1, 10, 100} × `gamma` ∈ {scale, 0.01, 0.1, 1}），每組以 `fold` 做 5 折交叉驗證，每折重新配適 `StandardScaler` + `SVC` 並帶入 `sample_weight`。以折外加權 AP 選參數，再以折外分數挑加權 F1 最高的門檻，最後用全部訓練集重訓。
 
 | 交叉驗證前幾名 | 折外加權 AP |
@@ -150,12 +142,6 @@ python benchmark/evaluate.py benchmark/output/svm_predictions.csv
 2. **模型主要靠「累積下來的盤面狀態」，不全是「這 4 回合有沒有利用資訊」。** `n_cards` 和 `memory_load_mean` 合起來約等於「看過沒配對的牌佔盤面的比例」，這比較像亂翻的結果（一直配不到，桌上已知牌越積越多）。直接對應定義的 `lift_over_chance`、`recent_skip_rate` 權重較小。去掉 `memory_load_mean`，normal 誤報升到 60%。
 3. **和情境③仍分不開。** 在 repeat 局有 89% 被標，`slot_prev_flips_mean` 本身就是③的特徵。
 4. **玩家間差異大。** jyunnnn 的 F1 只有 0.70、誤報 46%，Yu 的腳本資料最容易分。
-
-### 可以接著試
-
-- 加入 `recent_opportunities`，分開「沒有機會」和「有機會都翻中」（目前兩者都是 `recent_skip_rate = 0`）。
-- 用「已知牌 ÷ 盤面大小」一個比例取代 `n_cards` 和 `memory_load_mean`，讓權重比較好解釋。
-- 實拍資料到位後，用同一支程式重新訓練。
 
 ### 使用說明
 

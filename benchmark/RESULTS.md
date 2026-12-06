@@ -172,7 +172,7 @@ python benchmark/train_svm.py --data benchmark/datasets/jumpy_svm.csv --detector
 **3. 輸出**
 
 - 預測檔：每個視窗一列，欄位 `detector,method,session_id,window_id,score,flag`。`score` 是 SVM 的 `decision_function`（越大越像亂翻），`flag = 1` 代表 `score ≥ 門檻`。
-- 模型檔（joblib 存的 dict）：
+- 模型檔（joblib 存的 dict）：`benchmark/models/svm.joblib` 已放進 repo，以 scikit-learn 1.9.1 存檔。其他版本載入可能出現警告或失敗，此時照第 2 步重訓。
 
 | key | 內容 |
 |---|---|

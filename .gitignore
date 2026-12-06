@@ -10,4 +10,5 @@ test-output/
 !/data/sim/*/*/timeline.csv
 !/data/sim/*/*/labels.csv
 !/benchmark/splits.csv
-benchmark/models/
+benchmark/models/*
+!/benchmark/models/svm.joblib

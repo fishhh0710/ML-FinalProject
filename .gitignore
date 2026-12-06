@@ -10,3 +10,4 @@ test-output/
 !/data/sim/*/*/timeline.csv
 !/data/sim/*/*/labels.csv
 !/benchmark/splits.csv
+benchmark/models/

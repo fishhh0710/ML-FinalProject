@@ -67,6 +67,22 @@ python benchmark/evaluate.py benchmark/output/rule_predictions.csv
 4. **「只算最近 3 回合」在這批資料沒有幫助。** 機會變少，有一折 F1 掉到 0.58。
 5. **②和其他情境大量重疊。** fast、repeat 局有 60–94% 的視窗也被標。這三種演法都會「沒利用看過的牌」，代表演出標籤本身不是互斥的。
 
+### SVM（2026-12-06）
+
+特徵 9 個：`lift_over_chance, recent_skip_rate, known_opportunities, flip_spread, repeat_same_pair, first_known_no_partner, slot_prev_flips_mean, memory_load_mean, n_cards`（`select_features.py`，缺值補 0）。交叉驗證選出線性核、`C = 1`：CV 加權 AP 0.851，門檻 −0.099 時 CV 加權 F1 0.817。
+
+| 方法 | 覆蓋率 | Precision | Recall | F1 | AP | normal 誤報率 | 在 fast 局觸發 | 在 repeat 局觸發 |
+|---|---|---|---|---|---|---|---|---|
+| `a_rule` | 0.74 | 0.83 | 0.90 | **0.86** | 0.91 | 0.46 | 0.75 | 0.92 |
+| SVM（9 特徵） | **1.00** | 0.81 | 0.85 | 0.83 | **0.92** | **0.34** | **0.45** | 0.89 |
+| SVM（去掉 `memory_load_mean`） | 1.00 | 0.74 | 0.94 | 0.82 | 0.84 | 0.60 | 0.84 | 0.93 |
+
+整局層：SVM 抓到 6/6 jumpy 局，normal 只標 1/6（`a_rule` 標 3/6），F1 0.92。
+
+- **SVM 沒有在 F1 上贏過 A 的規則，但誤報較少、每個視窗都能判斷。** 規則把 26% 的視窗判為資料不足，SVM 全部判斷，召回卻差不多；normal 誤報從 46% 降到 34%，在 fast 局的誤觸也從 75% 降到 45%。
+- **權重主要落在 `n_cards`（−2.76）、`memory_load_mean`（+2.30）與 `slot_prev_flips_mean`（+2.15）。** 兩者合起來約等於「看過沒配對的牌佔盤面的比例」，這比較像亂翻的**結果**（一直配不到，桌上已知牌越積越多），不是亂翻當下的行為。去掉它，normal 誤報升到 60%。
+- **和情境③仍分不開。** 在 repeat 局的觸發率 89%，`slot_prev_flips_mean` 本身就是③的特徵。
+
 ### 待決定
 
 - **選門檻的目標。** 現在用 F1，傾向多標。給老師用時誤報成本高，可改成「normal 誤報率 ≤ 20% 下召回最高」之類的條件，請組內決定。

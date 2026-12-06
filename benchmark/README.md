@@ -108,6 +108,17 @@ python benchmark/select_features.py --detector jumpy --name jumpy_svm `
 
 輸出 `benchmark/datasets/<name>.csv`（`session_id, player, window_id, scenario, split, fold, y, sample_weight` 加上選的特徵）與 `<name>_all.csv`（全部視窗，沒有 `y`、`sample_weight`）。缺值補固定值（`--fill`，預設 0），不依資料計算，不會洩漏。**不做標準化**：SVM 這類對尺度敏感的模型，要把 `StandardScaler` 放進 Pipeline，在每一折只用訓練部分配適。
 
+## 訓練 SVM：`train_svm.py`
+
+需要 scikit-learn：`python -m pip install -r benchmark/requirements.txt`。
+
+```powershell
+python benchmark/train_svm.py --data benchmark/datasets/jumpy_svm.csv --detector jumpy
+python benchmark/evaluate.py benchmark/output/svm_predictions.csv benchmark/output/rule_predictions.csv
+```
+
+只用 `split=train`：每組參數（線性核 `C`；RBF 核 `C` × `gamma`，共 20 組）以 `fold` 做 5 折交叉驗證，每折重新配適 `StandardScaler` + `SVC` 並帶入 `sample_weight`；以折外分數的加權 AP 選參數，再挑加權 F1 最高的門檻；最後用全部訓練集重訓，預測 `<name>_all.csv` 的全部視窗。`score` 是 SVM 的 `decision_function`，`flag` = `score ≥ 門檻`。線性核會印出標準化後的權重。模型存在 `benchmark/models/<method>.joblib`（不進 repo）。`--features` 可只用部分特徵，`--method` 改預測檔裡的名稱。
+
 ## 預測檔：一列 = 一個偵測器對一個視窗的判斷
 
 ```

@@ -4,6 +4,7 @@
   正例 y=1：該異常情境（fast／jumpy／repeat）的局
   負例 y=0：normal 的局
 其他異常情境的局不放進來。三份共用同一組特徵欄與 splits.csv 的 split、fold。
+另寫一份 all_windows.csv：所有情境的視窗、同樣的特徵，y 與 sample_weight 空白，給模型預測全部視窗、算誤觸表。
 sample_weight 讓每一局份量相同（長局的視窗多，但每個視窗權重較小），同一 split 內平均為 1。
 
 用法（在專案根目錄）：
@@ -35,7 +36,11 @@ FEATURE_COLUMNS = [
     "repeats_prev_sum", "rounds_with_repeat", "slot_prev_flips_mean",
     # 指認
     "point_count_sum", "point_dwell_sum", "pointed_before_flip_sum",
+    # 情境② 亂翻：扣掉運氣、區分情境③、記憶負擔（由回合序列重建盤面狀態）
+    "lift_over_chance", "recent_opportunities", "recent_skip_rate",
+    "repeat_same_pair", "first_known_no_partner", "memory_load_mean",
 ]
+RECENT_ROUNDS = 2  # recent_skip_rate：配對牌在最近幾回合內翻開過才算
 
 
 def read_csv(path):
@@ -51,7 +56,66 @@ def stat(values, fn):
     return fn(values) if values else None
 
 
-def window_features(window, rounds):
+def kind_of(card_id):
+    return card_id.rsplit("_", 1)[0] if card_id else ""
+
+
+def round_context(session_rounds):
+    """一局的回合依序重播盤面（含無效回合，因為它們也翻開過牌）→ {round_id: 回合當下的狀態}。
+
+    chance_hit         有已知配對牌時，第二張隨機亂翻會翻中它的機率 = 1 ÷ 第二張能選的格數
+    partner_age        配對牌上次翻開距今幾回合
+    repeat_same_pair   這回合的兩張和之前某次失配的兩張一模一樣
+    first_known_no_partner  第一張翻了看過的牌，但它的配對牌還沒看過（浪費一次翻牌）
+    memory_load        回合開始前，看過但還沒配對的牌數
+    """
+    revealed, last_seen, matched, mismatched_pairs, ctx = {}, {}, set(), set(), {}
+    for r in sorted(session_rounds, key=lambda r: int(r["round_id"])):
+        rid = int(r["round_id"])
+        a, b = r["first_slot_id"], r["second_slot_id"]
+        unmatched = {s: k for s, k in revealed.items() if s not in matched}
+        kinds = Counter(unmatched.values())
+        n_cards = int(r["board_rows"]) * int(r["board_cols"])
+        choices = n_cards - 2 * int(r["pairs_before"]) - 1
+        partner = r["known_partner_slot_before_second"]
+        ctx[rid] = {
+            "chance_hit": 1 / choices if partner and choices > 0 else None,
+            "partner_age": rid - last_seen[partner] if partner in last_seen else None,
+            "repeat_same_pair": int(frozenset((a, b)) in mismatched_pairs),
+            "first_known_no_partner": int(a in unmatched and kinds[unmatched[a]] < 2),
+            "memory_load": len(unmatched),
+        }
+        for slot, card in ((a, r["first_card_id"]), (b, r["second_card_id"])):
+            if card:
+                revealed[slot] = kind_of(card)
+            last_seen[slot] = rid
+        if r["matched"] == "1":
+            matched.update((a, b))
+        else:
+            mismatched_pairs.add(frozenset((a, b)))
+    return ctx
+
+
+def info_use_features(rounds, ctx):
+    """情境② 的新特徵：視窗內各回合的盤面狀態彙總。"""
+    states = [ctx[int(r["round_id"])] for r in rounds]
+    chances = [(r, c) for r, c in zip(rounds, states) if r["used_known_partner"] not in ("", None)]
+    recent = [r for r, c in chances
+              if c["partner_age"] is not None and c["partner_age"] <= RECENT_ROUNDS]
+    return {
+        # 翻中配對牌的比例 − 隨機亂翻的期望；沒有機會時空白
+        "lift_over_chance": (sum(int(r["used_known_partner"]) - c["chance_hit"] for r, c in chances)
+                             / len(chances)) if chances else None,
+        "recent_opportunities": len(recent),
+        "recent_skip_rate": (sum(1 for r in recent if int(r["used_known_partner"]) == 0)
+                             / len(recent)) if recent else None,
+        "repeat_same_pair": sum(c["repeat_same_pair"] for c in states),
+        "first_known_no_partner": sum(c["first_known_no_partner"] for c in states),
+        "memory_load_mean": statistics.mean(c["memory_load"] for c in states),
+    }
+
+
+def window_features(window, rounds, ctx):
     """一個視窗的特徵：behavior_windows 的統計，加上視窗內各回合的彙總。"""
     pauses = nums(rounds, "pause_s")
     first = rounds[0]
@@ -86,15 +150,18 @@ def window_features(window, rounds):
         "point_count_sum": int(sum(nums(rounds, "point_count"))),
         "point_dwell_sum": sum(nums(rounds, "point_dwell_s")),
         "pointed_before_flip_sum": int(sum(nums(rounds, "pointed_second_before_flip"))),
+        **info_use_features(rounds, ctx),
     }
 
 
 def build_rows(rounds, windows, splits):
     """所有視窗 → 一列一視窗（含特徵與切分）。不在 splits.csv 的局略過並回報。"""
-    valid = defaultdict(dict)
+    valid, by_session = defaultdict(dict), defaultdict(list)
     for r in rounds:
+        by_session[r["session_id"]].append(r)
         if r["round_valid"] == "1":
             valid[r["session_id"]][int(r["round_id"])] = r
+    contexts = {sid: round_context(rs) for sid, rs in by_session.items()}
     rows, skipped = [], set()
     for w in windows:
         info = splits.get(w["session_id"])
@@ -112,7 +179,7 @@ def build_rows(rounds, windows, splits):
             "board": info["board"], "window_id": int(w["window_id"]),
             "start_round_id": start, "end_round_id": end, "scenario": info["scenario"],
             "split": info["split"], "fold": info["fold"],
-            **window_features(w, in_window),
+            **window_features(w, in_window, contexts[w["session_id"]]),
         })
     return rows, skipped
 
@@ -165,6 +232,7 @@ def main():
     print(f"deck={args.deck} → {args.out}" +
           (f"（略過 {len(skipped)} 局：不在 splits.csv 或不是這個牌組）" if skipped else ""))
     print(f"  {'file':12}{'split':7}{'y=1':>6}{'y=0':>6}   每折視窗數 (y=1/y=0)")
+    write_table(args.out / "all_windows.csv", [{**r, "y": "", "sample_weight": ""} for r in rows])
     for detector in DETECTORS:
         data = detector_rows(rows, detector)
         write_table(args.out / f"{detector}.csv", data)

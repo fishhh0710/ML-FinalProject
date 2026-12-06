@@ -83,8 +83,30 @@ python benchmark/rules.py predict --sessions data/sim/jumpy/某一局   # 直接
 | 情境② 已揭露資訊 | `known_opportunities`、`used_known`、`skipped_known`、`skip_rate`（略過 ÷ 機會）、`repeated_known_misses`、`new_card_flips`、`matches` |
 | 情境③ 重複翻格 | `distinct_slots`、`max_slot_repeat`、`flip_spread`、`unseen_available`、`repeats_prev_sum`、`rounds_with_repeat`（有重複上回合格位的回合數）、`slot_prev_flips_mean` |
 | 指認 | `point_count_sum`、`point_dwell_sum`、`pointed_before_flip_sum` |
+| 情境② 亂翻（依回合順序重播盤面算出） | 見下表 |
+
+| 欄位 | 定義 | 缺值 |
+|---|---|---|
+| `lift_over_chance` | 有已知配對牌的回合中，翻中配對牌的比例 − 隨機亂翻會翻中的期望（1 ÷ 第二張能選的格數）。越低越像亂翻 | 沒有機會時空白 |
+| `recent_opportunities` | 配對牌在最近 2 回合內翻開過的機會數 | — |
+| `recent_skip_rate` | 上述機會中略過配對牌的比例。最近才看過還略過，最可疑 | 沒有最近的機會時空白 |
+| `repeat_same_pair` | 翻了和之前某次失配一模一樣的兩張的回合數（偏向情境③） | — |
+| `first_known_no_partner` | 第一張翻了看過、但配對牌還沒看過的牌的回合數（浪費一次翻牌，偏向情境③） | — |
+| `memory_load_mean` | 回合開始前，看過但還沒配對的牌數的平均。只當脈絡：一直配不到時它也會變大 | — |
 
 `behavior_windows.csv` 的 `rule_flag` 是規則輸出，刻意不放進特徵，讓模型和規則分開比。`--deck random16` 可只用某個牌組。
+
+另有 **`all_windows.csv`**：所有情境（含 fast、repeat）的視窗與同樣的特徵，`y`、`sample_weight` 空白。模型訓練完要預測這份，才能算誤觸表。
+
+## 挑特徵給模型：`select_features.py`
+
+```powershell
+python benchmark/select_features.py --detector jumpy --name jumpy_svm `
+    --features lift_over_chance recent_skip_rate known_opportunities flip_spread `
+               repeat_same_pair first_known_no_partner slot_prev_flips_mean memory_load_mean n_cards
+```
+
+輸出 `benchmark/datasets/<name>.csv`（`session_id, player, window_id, scenario, split, fold, y, sample_weight` 加上選的特徵）與 `<name>_all.csv`（全部視窗，沒有 `y`、`sample_weight`）。缺值補固定值（`--fill`，預設 0），不依資料計算，不會洩漏。**不做標準化**：SVM 這類對尺度敏感的模型，要把 `StandardScaler` 放進 Pipeline，在每一折只用訓練部分配適。
 
 ## 預測檔：一列 = 一個偵測器對一個視窗的判斷
 

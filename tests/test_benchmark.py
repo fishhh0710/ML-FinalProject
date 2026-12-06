@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "benchmark"))
 import evaluate  # noqa: E402
 import make_datasets  # noqa: E402
 import make_splits  # noqa: E402
+import select_features  # noqa: E402
 
 
 def make_session(root, scenario, name, player="P", deck="random16", source="sim_game (mouse)",
@@ -218,7 +219,12 @@ class EvaluateTests(unittest.TestCase):
 
 
 def round_row(session, rid, pause, repeats=0, valid=1):
+    # 每回合翻兩張沒看過的新牌、不配對（情境② 新特徵只需要這些欄位存在）
+    first, second = f"S{2 * rid - 1:02d}", f"S{2 * rid:02d}"
     return {"session_id": session, "round_id": str(rid), "round_valid": str(valid),
+            "first_slot_id": first, "second_slot_id": second,
+            "first_card_id": f"a{rid}_1", "second_card_id": f"b{rid}_1", "matched": "0",
+            "known_partner_slot_before_second": "", "used_known_partner": "",
             "board_rows": "4", "board_cols": "4", "pairs_before": "0", "unseen_before": "16",
             "pause_s": "" if pause is None else str(pause), "confirmed_gap_s": "0.5",
             "second_look_s": "", "repeats_prev_round": str(repeats),
@@ -289,6 +295,79 @@ class DatasetTests(unittest.TestCase):
         windows = [window_row("F", 1, 1, 5, n=5)]
         with self.assertRaises(ValueError):
             make_datasets.build_rows(self.rounds, windows, self.splits)
+
+
+def ctx_round(rid, first, second, c1, c2, partner="", used="", matched=0, pairs=0):
+    """2×4 盤面的一回合，只含 round_context／info_use_features 用到的欄位。"""
+    return {"round_id": str(rid), "first_slot_id": first, "second_slot_id": second,
+            "first_card_id": c1, "second_card_id": c2, "matched": str(matched),
+            "board_rows": "2", "board_cols": "4", "pairs_before": str(pairs),
+            "known_partner_slot_before_second": partner, "used_known_partner": str(used)}
+
+
+class InfoUseFeatureTests(unittest.TestCase):
+    def setUp(self):
+        self.rounds = [
+            ctx_round(1, "S01", "S02", "lemon_1", "grape_1"),
+            ctx_round(2, "S03", "S04", "grape_2", "banana_1"),          # 第一張是 grape，配對牌 S02 已知…
+            ctx_round(3, "S05", "S02", "lemon_2", "grape_1", partner="S01", used=0),
+            ctx_round(4, "S01", "S02", "lemon_1", "grape_1"),          # 和第 1 回合一模一樣
+        ]
+        # 第 2 回合實際上 partner=S02 而略過（翻了 S04）
+        self.rounds[1]["known_partner_slot_before_second"] = "S02"
+        self.rounds[1]["used_known_partner"] = "0"
+        self.ctx = make_datasets.round_context(self.rounds)
+
+    def test_round_context(self):
+        c = self.ctx
+        # 第 2 回合：還有 8 張，第二張能選 7 格 → 隨機翻中 1/7；配對牌 S02 是 1 回合前翻的
+        self.assertAlmostEqual(c[2]["chance_hit"], 1 / 7)
+        self.assertEqual(c[2]["partner_age"], 1)
+        self.assertEqual(c[2]["memory_load"], 2)
+        self.assertEqual(c[3]["partner_age"], 2)       # S01 在第 1 回合翻開
+        self.assertEqual(c[4]["repeat_same_pair"], 1)  # S01+S02 第 1 回合失配過
+        # 第 4 回合第一張 S01（lemon）：lemon 的另一張 S05 已看過 → 不算浪費
+        self.assertEqual(c[4]["first_known_no_partner"], 0)
+        self.assertIsNone(c[1]["chance_hit"])
+
+    def test_first_known_without_partner(self):
+        rounds = self.rounds[:2] + [ctx_round(3, "S04", "S06", "banana_1", "melon_1")]
+        ctx = make_datasets.round_context(rounds)
+        self.assertEqual(ctx[3]["first_known_no_partner"], 1)  # banana 的配對牌還沒看過
+
+    def test_window_aggregates(self):
+        f = make_datasets.info_use_features(self.rounds, self.ctx)
+        # 機會：第 2 回合（1/7）與第 3 回合（1/7），兩次都略過
+        self.assertAlmostEqual(f["lift_over_chance"], -1 / 7)
+        self.assertEqual(f["recent_opportunities"], 2)      # 1 與 2 回合前，都 ≤ 2
+        self.assertAlmostEqual(f["recent_skip_rate"], 1.0)
+        self.assertEqual(f["repeat_same_pair"], 1)
+        self.assertAlmostEqual(f["memory_load_mean"], (0 + 2 + 4 + 5) / 4)
+
+    def test_no_opportunity_leaves_blank(self):
+        f = make_datasets.info_use_features(self.rounds[:1], self.ctx)
+        self.assertIsNone(f["lift_over_chance"])
+        self.assertIsNone(f["recent_skip_rate"])
+        self.assertEqual(f["recent_opportunities"], 0)
+
+
+class SelectFeatureTests(unittest.TestCase):
+    def rows(self):
+        base = {"session_id": "s", "player": "P", "window_id": "1", "scenario": "jumpy",
+                "split": "train", "fold": "0", "y": "1", "sample_weight": "1.0"}
+        return [dict(base, a="0.5", b=""), dict(base, a="", b="2")]
+
+    def test_select_and_fill(self):
+        out, filled = select_features.select(self.rows(), ["a", "b"], "0", with_labels=True)
+        self.assertEqual([(r["a"], r["b"]) for r in out], [("0.5", "0"), ("0", "2")])
+        self.assertEqual(filled, {"a": 1, "b": 1})
+        self.assertEqual(set(out[0]), set(select_features.ID_COLUMNS + ["y", "sample_weight", "a", "b"]))
+        out, _ = select_features.select(self.rows(), ["a"], "0", with_labels=False)
+        self.assertNotIn("y", out[0])
+
+    def test_unknown_feature_rejected(self):
+        with self.assertRaises(ValueError):
+            select_features.select(self.rows(), ["nope"], "0", with_labels=True)
 
 
 if __name__ == "__main__":

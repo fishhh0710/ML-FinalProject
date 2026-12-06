@@ -69,6 +69,36 @@ python benchmark/evaluate.py benchmark/output/svm_predictions.csv
 
 缺值補 0：`lift_over_chance` 40 格（沒有機會的視窗）、`recent_skip_rate` 372 格（沒有最近 2 回合內的機會）。
 
+### 特徵怎麼算
+
+**共用定義**（`training/build_dataset.py` 的 `round_summary.csv`，以及 `benchmark/make_datasets.py` 的 `round_context`）
+
+- **盤面重播**：每一局依回合順序重播，記錄「哪一格翻過、是什麼牌」、「哪些格已配對」、「哪幾組兩格失配過」、「每格最後一次被翻的回合」。重播包含無效回合（例如缺牌號），因為玩家在那些回合也看到了牌。
+- **視窗**：連續 4 個**有效**回合（`round_valid = 1`），每次往後滑 1 回合。第 1 個視窗從第 4 個有效回合才有。下面的「每回合值」都用**這回合翻牌之前**的盤面狀態。
+- **配對牌（partner）**：翻第二張之前，一個「之前翻過、和第一張同種、不是第一張那格、還沒配對」的格位（`known_partner_slot_before_second`）。
+- **機會**：這回合有配對牌（`used_known_partner` 不是空白）。**翻中**：第二張翻的就是配對牌（`used_known_partner = 1`）；**略過**：有機會卻翻了別格（`= 0`）。
+- 「同種」指同一種圖案，例如 `lemon_1` 和 `lemon_2`。
+
+| 特徵 | 每回合值 | 視窗值 | 缺值 |
+|---|---|---|---|
+| `lift_over_chance` | 有機會的回合：翻中 − 隨機翻中的機率。隨機翻中機率 = 1 ÷（盤面總牌數 − 2 × 已配對組數 − 1），分母是翻第二張時還能選的格數 | 有機會回合的平均 | 視窗內沒有機會 → 補 0 |
+| `recent_skip_rate` | 有機會的回合中，配對牌「上次被翻開距今 ≤ 2 回合」的才算數；這些回合是否略過 | 略過的比例 | 視窗內沒有這種回合 → 補 0 |
+| `known_opportunities` | 這回合是否有機會 | 有機會的回合數（0–4） | 無 |
+| `flip_spread` | — | 視窗內 8 次翻牌的格位轉成（列, 行），28 對格位的切比雪夫距離 max(\|Δ列\|, \|Δ行\|) 取平均，再 ÷ max(列數 − 1, 行數 − 1)。0 = 都翻同一格，1 = 都在盤面最遠兩端 | 無 |
+| `repeat_same_pair` | 這回合翻的兩格（不分順序）是否和之前某回合「失配的兩格」完全相同 | 加總（0–4） | 無 |
+| `first_known_no_partner` | 第一張翻的是「看過、沒配對、但同種的另一張還沒出現過」的牌（翻它不可能配對成功） | 加總（0–4） | 無 |
+| `slot_prev_flips_mean` | 兩張牌各自的格位，在之前所有回合被翻過幾次 | 8 個次數的平均 | 無 |
+| `memory_load_mean` | 翻過、還沒配對的格數（玩家需要記住的牌數） | 4 回合平均 | 無 |
+| `n_cards` | — | 盤面列數 × 行數 | 無 |
+
+**小例子**（2×4 盤面，前 3 回合）
+
+| 回合 | 第一張 | 第二張 | 結果 | 這回合的值 |
+|---|---|---|---|---|
+| 1 | S01 檸檬 | S02 葡萄 | 失配 | 沒有機會；記憶負擔 0 |
+| 2 | S03 葡萄 | S04 香蕉 | 失配 | 葡萄的配對牌 S02 已知 → 有機會但略過；隨機翻中 1/7（8 − 0 − 1 = 7 格可選）→ lift = 0 − 1/7；S02 距今 1 回合，算進 `recent_skip_rate`；記憶負擔 2 |
+| 3 | S01 檸檬 | S02 葡萄 | 失配 | 和第 1 回合一模一樣 → `repeat_same_pair` = 1；第一張檸檬的另一張還沒出現過 → `first_known_no_partner` = 1；檸檬沒有配對牌 → 沒有機會；S01、S02 之前各翻過 1 次；記憶負擔 4 |
+
 **訓練**：只用訓練集。20 組參數（線性核 `C` ∈ {0.01, 0.1, 1, 10}；RBF 核 `C` ∈ {0.1, 1, 10, 100} × `gamma` ∈ {scale, 0.01, 0.1, 1}），每組以 `fold` 做 5 折交叉驗證，每折重新配適 `StandardScaler` + `SVC` 並帶入 `sample_weight`。以折外加權 AP 選參數，再以折外分數挑加權 F1 最高的門檻，最後用全部訓練集重訓。
 
 | 交叉驗證前幾名 | 折外加權 AP |
@@ -125,3 +155,83 @@ python benchmark/evaluate.py benchmark/output/svm_predictions.csv
 - 加入 `recent_opportunities`，分開「沒有機會」和「有機會都翻中」（目前兩者都是 `recent_skip_rate = 0`）。
 - 用「已知牌 ÷ 盤面大小」一個比例取代 `n_cards` 和 `memory_load_mean`，讓權重比較好解釋。
 - 實拍資料到位後，用同一支程式重新訓練。
+
+### 使用說明
+
+**1. 安裝**（一次即可）
+
+```powershell
+python -m pip install -r benchmark/requirements.txt   # scikit-learn，會一起裝 joblib
+```
+
+**2. 訓練**：先照本文最上面的指令產生 `benchmark/datasets/jumpy_svm.csv` 和 `jumpy_svm_all.csv`，再執行
+
+```powershell
+python benchmark/train_svm.py --data benchmark/datasets/jumpy_svm.csv --detector jumpy
+```
+
+| 選項 | 預設 | 用途 |
+|---|---|---|
+| `--data` | （必填） | `select_features.py` 輸出的 `<name>.csv`，含 `split`、`fold`、`y`、`sample_weight` |
+| `--all` | `<name>_all.csv` | 要預測的全部視窗（含 fast、repeat 局，用來算誤觸） |
+| `--detector` | （必填） | `fast`／`jumpy`／`repeat`，寫進預測檔 |
+| `--features` | 資料裡全部的特徵欄 | 只用其中幾欄，例如做去掉某特徵的比較 |
+| `--method` | `svm` | 預測檔的 `method` 名稱，也是模型檔名；比較多個版本時改名，避免互相覆蓋 |
+| `-o` | `benchmark/output/svm_predictions.csv` | 預測檔 |
+| `--model-out` | `benchmark/models/<method>.joblib` | 模型檔 |
+
+程式只用 `split = train` 的列選參數、定門檻和重訓，測試集不參與。螢幕會印出交叉驗證前 5 名、選用的參數與門檻、線性權重。
+
+**3. 輸出**
+
+- 預測檔：每個視窗一列，欄位 `detector,method,session_id,window_id,score,flag`。`score` 是 SVM 的 `decision_function`（越大越像亂翻），`flag = 1` 代表 `score ≥ 門檻`。
+- 模型檔（joblib 存的 dict）：
+
+| key | 內容 |
+|---|---|
+| `model` | 已訓練的 `StandardScaler` + `SVC` pipeline |
+| `features` | 特徵順序，預測時必須照這個順序排 |
+| `threshold` | 判為亂翻的門檻（目前 −0.099） |
+| `detector` | `jumpy` |
+| `report` | 選用參數、交叉驗證 AP 與 F1、訓練視窗數 |
+
+**4. 評估**
+
+```powershell
+python benchmark/evaluate.py benchmark/output/svm_predictions.csv benchmark/output/rule_predictions.csv
+```
+
+可同時放多個預測檔比較。`--split` 預設 `test`，`--deck` 預設 `all`，`--session-threshold` 預設 0.5（一局能判斷的視窗中有 ≥ 50% 被標，整局才算被標）。結果寫在 `benchmark/output/metrics.csv`、`cross_trigger.csv`、`errors.csv`。
+
+**5. 用存好的模型判斷新的局**：新局的資料夾要有 `timeline.csv` 和 `meta.json`（格式見 [DATA_FORMAT](../docs/DATA_FORMAT.md)）。以 `new/` 代表新局資料夾，`tmp/` 放中間檔：
+
+```powershell
+python training/build_dataset.py new -o tmp/tables
+python benchmark/make_splits.py new -o tmp/splits.csv     # make_datasets 需要；split 欄在這裡用不到
+python benchmark/make_datasets.py --rounds tmp/tables/round_summary.csv `
+    --windows tmp/tables/behavior_windows.csv --splits tmp/splits.csv -o tmp/ds
+python benchmark/select_features.py --detector jumpy --name jumpy_svm --datasets tmp/ds `
+    --features lift_over_chance recent_skip_rate known_opportunities flip_spread `
+               repeat_same_pair first_known_no_partner slot_prev_flips_mean memory_load_mean n_cards
+```
+
+```python
+import csv, joblib
+
+saved = joblib.load("benchmark/models/svm.joblib")
+with open("tmp/ds/jumpy_svm_all.csv", encoding="utf-8") as f:
+    rows = list(csv.DictReader(f))
+X = [[float(r[name]) for name in saved["features"]] for r in rows]   # 照存檔的特徵順序
+scores = saved["model"].decision_function(X)
+for r, s in zip(rows, scores):
+    print(r["session_id"], r["window_id"], round(float(s), 2), "亂翻" if s >= saved["threshold"] else "")
+```
+
+用 `data/sim/jumpy` 裡的一局實測：25 個視窗中標記 22 個。
+
+**注意**
+
+- 缺值一定要和訓練時一樣補 0（`select_features.py` 預設就是），不能留空或改用平均。
+- 一局至少要有 4 個有效回合才有視窗；前 3 回合不會有判斷。
+- 重新訓練後門檻會變，以模型檔裡的 `threshold` 為準。
+- 模型是用模擬資料訓練的，換成實拍資料前要重新訓練。

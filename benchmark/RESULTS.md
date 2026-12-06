@@ -206,26 +206,68 @@ python benchmark/evaluate.py benchmark/output/svm_predictions.csv benchmark/outp
 
 **5. 用存好的模型判斷新的局**
 
-實際使用時輸入是影片（或即時相機）。`hand_tracking.py` 從影片輸出 `timeline.csv`，每列一個事件：
+翻牌時間點、翻的是哪一張由影像端（`hand_tracking.py`）產生。這個模型只需要把那些結果整理成下面的格式。
 
-| 事件 | 內容 | SVM 有沒有用到 |
+**輸入：一局一個資料夾**
+
+```
+games/
+  game01/
+    timeline.csv   必要：翻牌事件
+    meta.json      可選：盤面大小，沒有就當 2×4
+  game02/
+    ...
+```
+
+資料夾名稱就是 `session_id`，輸出會用它標示是哪一局。
+
+**`timeline.csv`**：一列一個翻牌事件，**依時間排序**。只需要這 4 欄，其他欄（例如 `hand_tracking.py --timeline` 多出來的 `frame`、手部欄位）會被忽略：
+
+| 欄位 | 內容 | 例子 |
 |---|---|---|
-| `flip_up` | 某格翻到正面、讀到哪張牌（`slot_id`、`card_id`）與確認時間 | **有**：只用「翻了哪格、是哪張牌、先後順序」重建回合 |
-| `flip_down` | 某格蓋回白背 | 有：用來判斷一回合結束 |
-| `front_seen` | 不是從白背翻上來的正面（例如開局就朝上） | 有：所在回合記為無效 |
-| `point_start`、`point_end` | 手指在某格停留的開始、結束與秒數 | **沒有**（給情境③） |
+| `time_s` | 事件時間（秒）。只用來排先後，模型不看間隔長短 | `5.30` |
+| `event` | `flip_up` = 翻到正面；`flip_down` = 蓋回白背；`front_seen` = 不是從白背翻上來的正面（可省略） | `flip_up` |
+| `slot_id` | 格位，`S01` 起，由上到下、由左到右編號；2×4 時上排 `S01`–`S04`、下排 `S05`–`S08` | `S05` |
+| `card_id` | 牌號，格式 `<種類>_<編號>`，同種的兩張種類相同；`flip_down` 可空白 | `lemon_2` |
 
-翻牌時間只用來排先後；停頓長短是情境①的資料，手的位置是情境③的資料，這個 SVM 都沒用。
+事件的規則：
 
-以 `new/` 代表一局的資料夾，`tmp/` 放中間檔：
+- 每翻開一張記一筆 `flip_up`，兩筆 `flip_up` 成一回合。
+- 失配的兩張蓋回時各記一筆 `flip_down`，**兩筆都不能漏**。程式要等兩張都蓋回才開始下一回合。只要漏一筆，上一回合記為無效，之後所有翻牌都會被當成「還沒蓋好就翻」，整局後面都沒有回合。（實測：上面的例子刪掉第一回合的任一筆 `flip_down`，6 回合只剩 1 個無效回合。）
+- 配對成功的牌留在桌上，不用記 `flip_down`。
+- 讀不到牌號時 `card_id` 留空白，該回合記為無效，不會猜。
+- 指尖停留事件（`point_start`、`point_end`）可以留在檔案裡，這個模型不用。
+
+一個完整的例子（2×4，6 回合全部記得位置，模型判為不是亂翻）：
+
+```csv
+time_s,event,slot_id,card_id
+1.20,flip_up,S01,lemon_1
+2.05,flip_up,S02,grape_1
+4.10,flip_down,S01,lemon_1
+4.15,flip_down,S02,grape_1
+5.30,flip_up,S05,lemon_2
+6.40,flip_up,S01,lemon_1
+8.00,flip_up,S06,grape_2
+9.10,flip_up,S02,grape_1
+11.0,flip_up,S03,banana_1
+12.2,flip_up,S04,melon_1
+14.0,flip_down,S03,banana_1
+14.1,flip_down,S04,melon_1
+15.5,flip_up,S07,banana_2
+16.4,flip_up,S03,banana_1
+18.0,flip_up,S08,melon_2
+19.0,flip_up,S04,melon_1
+```
+
+**`meta.json`**（可選）：`{"rows": 2, "cols": 4}`。實體的八張牌就是 2×4，可以不放。
+
+**執行**：`games/` 放輸入，`tmp/` 放中間檔：
 
 ```powershell
-# 1. 影片 → 事件（開局第一幀要看得到八張白背；即時相機改用 --camera 0 --backend dshow）
-python hand_tracking.py game.mp4 --auto-board --csv new/points.csv --timeline new/timeline.csv
-
-# 2. 事件 → 回合、視窗、特徵
-python training/build_dataset.py new -o tmp/tables
-python benchmark/make_splits.py new -o tmp/splits.csv     # make_datasets 需要；split 欄在這裡用不到
+# 事件 → 回合、視窗、特徵
+python training/build_dataset.py games -o tmp/tables
+python benchmark/make_splits.py games -o tmp/splits.csv     # make_datasets 需要；split 欄在這裡用不到
 python benchmark/make_datasets.py --rounds tmp/tables/round_summary.csv `
     --windows tmp/tables/behavior_windows.csv --splits tmp/splits.csv -o tmp/ds
 python benchmark/select_features.py --detector jumpy --name jumpy_svm --datasets tmp/ds `
@@ -233,10 +275,8 @@ python benchmark/select_features.py --detector jumpy --name jumpy_svm --datasets
                repeat_same_pair first_known_no_partner slot_prev_flips_mean memory_load_mean n_cards
 ```
 
-`build_dataset.py` 從同一個資料夾讀 `meta.json` 取得盤面大小；沒有這個檔就當 2×4，正好是實體的八張牌。
-
 ```python
-# 3. 特徵 → 判斷
+# 特徵 → 判斷
 import csv, joblib
 
 saved = joblib.load("benchmark/models/svm.joblib")
@@ -248,11 +288,13 @@ for r, s in zip(rows, scores):
     print(r["session_id"], r["window_id"], round(float(s), 2), "亂翻" if s >= saved["threshold"] else "")
 ```
 
+**輸出**：每個 4 回合視窗一個分數，`window_id = 1` 是第 1–4 個有效回合，之後每次往後一回合。上面的例子有 6 個有效回合，所以有 3 個視窗，分數 −1.64、−1.67、−1.03，都低於門檻 −0.099，判為不是亂翻。`tmp/tables/round_summary.csv` 可以查每個回合怎麼配成、哪些回合無效（`invalid_reason`）。
+
 驗證狀況：
 
-- 第 2、3 步用 `data/sim/jumpy` 裡的一局（模擬遊戲直接產生 `timeline.csv`）實測：25 個視窗中標記 22 個。
-- 第 1 步的輸出格式：`tests.make_fixture` 合成的測試影片產生的 `timeline.csv`，`build_dataset.py` 讀得進去。但那段影片是八張同時翻開，不是真的在玩，只得到 2 個無效回合，沒有視窗。
-- **還沒有用真的遊戲影片從頭跑過。**
+- 上面的例子（只有 4 欄）和 `data/sim/jumpy` 的一局（模擬遊戲直接產生的 `timeline.csv`），都能從頭跑到判斷結果。jumpy 那局 25 個視窗中標記 22 個。
+- `hand_tracking.py` 對合成測試影片輸出的 `timeline.csv`，`build_dataset.py` 讀得進去，格式相容。
+- **還沒有用真的遊戲影片產生的事件跑過。**
 
 **注意**
 

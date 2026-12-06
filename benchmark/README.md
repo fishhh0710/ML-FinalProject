@@ -10,7 +10,7 @@ python benchmark/rules.py predict                                 # 規則判斷
 python benchmark/evaluate.py my_predictions.csv                   # → benchmark/output/
 ```
 
-各情境規則的成績與結論見 [RESULTS.md](RESULTS.md)。
+資料切分與 SVM 的結果見 [RESULTS.md](RESULTS.md)。
 
 ## 流程
 

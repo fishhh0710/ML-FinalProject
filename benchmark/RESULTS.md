@@ -73,8 +73,9 @@ python benchmark/evaluate.py benchmark/output/svm_predictions.csv
 
 **共用定義**（`training/build_dataset.py` 的 `round_summary.csv`，以及 `benchmark/make_datasets.py` 的 `round_context`）
 
+- **回合**：一回合 = 翻開兩張牌（第一張、第二張）。兩張同種就配對成功、留在桌上；不同種就蓋回，再翻下一張就是下一回合。只翻一張就蓋回不算回合；上一回合還沒蓋好就翻牌、或有一張讀不到牌號，這回合記為無效（`round_valid = 0`）。
 - **盤面重播**：每一局依回合順序重播，記錄「哪一格翻過、是什麼牌」、「哪些格已配對」、「哪幾組兩格失配過」、「每格最後一次被翻的回合」。重播包含無效回合（例如缺牌號），因為玩家在那些回合也看到了牌。
-- **視窗**：連續 4 個**有效**回合（`round_valid = 1`），每次往後滑 1 回合。第 1 個視窗從第 4 個有效回合才有。下面的「每回合值」都用**這回合翻牌之前**的盤面狀態。
+- **視窗**：連續 4 個**有效**回合（`round_valid = 1`），也就是 8 次翻牌，每次往後滑 1 回合。第 1 個視窗從第 4 個有效回合才有。下面的「每回合值」都用**這回合翻牌之前**的盤面狀態。
 - **配對牌（partner）**：翻第二張之前，一個「之前翻過、和第一張同種、不是第一張那格、還沒配對」的格位（`known_partner_slot_before_second`）。
 - **機會**：這回合有配對牌（`used_known_partner` 不是空白）。**翻中**：第二張翻的就是配對牌（`used_known_partner = 1`）；**略過**：有機會卻翻了別格（`= 0`）。
 - 「同種」指同一種圖案，例如 `lemon_1` 和 `lemon_2`。
@@ -203,9 +204,26 @@ python benchmark/evaluate.py benchmark/output/svm_predictions.csv benchmark/outp
 
 可同時放多個預測檔比較。`--split` 預設 `test`，`--deck` 預設 `all`，`--session-threshold` 預設 0.5（一局能判斷的視窗中有 ≥ 50% 被標，整局才算被標）。結果寫在 `benchmark/output/metrics.csv`、`cross_trigger.csv`、`errors.csv`。
 
-**5. 用存好的模型判斷新的局**：新局的資料夾要有 `timeline.csv` 和 `meta.json`（格式見 [DATA_FORMAT](../docs/DATA_FORMAT.md)）。以 `new/` 代表新局資料夾，`tmp/` 放中間檔：
+**5. 用存好的模型判斷新的局**
+
+實際使用時輸入是影片（或即時相機）。`hand_tracking.py` 從影片輸出 `timeline.csv`，每列一個事件：
+
+| 事件 | 內容 | SVM 有沒有用到 |
+|---|---|---|
+| `flip_up` | 某格翻到正面、讀到哪張牌（`slot_id`、`card_id`）與確認時間 | **有**：只用「翻了哪格、是哪張牌、先後順序」重建回合 |
+| `flip_down` | 某格蓋回白背 | 有：用來判斷一回合結束 |
+| `front_seen` | 不是從白背翻上來的正面（例如開局就朝上） | 有：所在回合記為無效 |
+| `point_start`、`point_end` | 手指在某格停留的開始、結束與秒數 | **沒有**（給情境③） |
+
+翻牌時間只用來排先後；停頓長短是情境①的資料，手的位置是情境③的資料，這個 SVM 都沒用。
+
+以 `new/` 代表一局的資料夾，`tmp/` 放中間檔：
 
 ```powershell
+# 1. 影片 → 事件（開局第一幀要看得到八張白背；即時相機改用 --camera 0 --backend dshow）
+python hand_tracking.py game.mp4 --auto-board --csv new/points.csv --timeline new/timeline.csv
+
+# 2. 事件 → 回合、視窗、特徵
 python training/build_dataset.py new -o tmp/tables
 python benchmark/make_splits.py new -o tmp/splits.csv     # make_datasets 需要；split 欄在這裡用不到
 python benchmark/make_datasets.py --rounds tmp/tables/round_summary.csv `
@@ -215,7 +233,10 @@ python benchmark/select_features.py --detector jumpy --name jumpy_svm --datasets
                repeat_same_pair first_known_no_partner slot_prev_flips_mean memory_load_mean n_cards
 ```
 
+`build_dataset.py` 從同一個資料夾讀 `meta.json` 取得盤面大小；沒有這個檔就當 2×4，正好是實體的八張牌。
+
 ```python
+# 3. 特徵 → 判斷
 import csv, joblib
 
 saved = joblib.load("benchmark/models/svm.joblib")
@@ -227,11 +248,17 @@ for r, s in zip(rows, scores):
     print(r["session_id"], r["window_id"], round(float(s), 2), "亂翻" if s >= saved["threshold"] else "")
 ```
 
-用 `data/sim/jumpy` 裡的一局實測：25 個視窗中標記 22 個。
+驗證狀況：
+
+- 第 2、3 步用 `data/sim/jumpy` 裡的一局（模擬遊戲直接產生 `timeline.csv`）實測：25 個視窗中標記 22 個。
+- 第 1 步的輸出格式：`tests.make_fixture` 合成的測試影片產生的 `timeline.csv`，`build_dataset.py` 讀得進去。但那段影片是八張同時翻開，不是真的在玩，只得到 2 個無效回合，沒有視窗。
+- **還沒有用真的遊戲影片從頭跑過。**
 
 **注意**
 
 - 缺值一定要和訓練時一樣補 0（`select_features.py` 預設就是），不能留空或改用平均。
 - 一局至少要有 4 個有效回合才有視窗；前 3 回合不會有判斷。
 - 重新訓練後門檻會變，以模型檔裡的 `threshold` 為準。
-- 模型是用模擬資料訓練的，換成實拍資料前要重新訓練。
+- 一回合要讀到兩張牌號才有效。手遮住、讀不到牌號的回合會變成無效，連帶讓前後的視窗湊不滿 4 個有效回合。
+- 實體只有 8 張牌、4 組，回合很少：模擬的 2×4 局中，normal 一局 5–12 個有效回合（2–9 個視窗），jumpy 多半 7–14 回合。8 張牌時 `n_cards` 固定是 8，模型等於少了權重最大的特徵。訓練集的 2×4 局只有 jumpy、normal 各 11 局；測試集各 1 局，這局 normal 的 6 個視窗**全部**被誤標（樣本太少，但值得注意）。
+- 模型是用模擬資料訓練的。滑鼠沒有伸手時間、沒有辨識漏讀，換成實拍資料要重新訓練。

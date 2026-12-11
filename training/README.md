@@ -118,3 +118,31 @@ python training/build_dataset.py data/sim -o training/output
 - 模擬時標籤是演的人自己選的，資料適合用來驗證流程、校準門檻，不能代表真實兒童。
 - 滑鼠點擊沒有伸手、翻面的時間，所以模擬的 `pause_s` 會比實體版短。
 - `used_known_partner` 只能說明「已揭露的資訊可以用卻沒用」，不能證明玩家當時記得什麼。
+
+## Case 1 規則與模型實驗
+
+```powershell
+python -m pip install -r training/requirements-case1.txt
+python training/run_case1.py --seed 113062213
+```
+
+沿用 `build_dataset.py` 重建全部三份資料表，只取 `fast`／`normal` 的有效回合，包含 scripted bot。唯一特徵是 `pause_s`，標籤不依秒數改寫。以回合隨機分層切成約 60% train、20% validation、20% test，不依玩家分組；StandardScaler 與 Logistic Regression 只使用 train 擬合，規則門檻只由 validation 的 fast F1 決定，test 留到最後評分。門檻搜尋 0.05–1.50 秒、步長 0.01 秒；同分優先 precision，再選較短門檻。
+
+輸出明細位於 `training/output/case1/`（留在本機），短報告與圖會更新至 [CASE1_REPORT](../docs/CASE1_REPORT.md)。`metrics.json` 保存 seed、資料和程式 SHA256、套件版本及分數；`splits.csv` 保存實際切分，`model.json` 保存標準化參數及模型係數。資料不變時，用相同程式、套件與 seed 可重現實驗。可用 `--data`、`--out`、`--report` 指定其他路徑。
+
+## 情境①時間＋盤面狀態模型
+
+新版獨立於上述舊實驗。每回合完成第二次翻牌時，用時間與當時已知盤面狀態預測 fast；剩餘未配對對數、未看過張數、已揭露牌的位置與已知配對機會都能從事件重建。完整盤點見 [FAST_DATA_AUDIT](../docs/FAST_DATA_AUDIT.md)，模型與實際結果見 [FAST_MODEL_REPORT](../docs/FAST_MODEL_REPORT.md)。
+
+```powershell
+python -m pip install -r training/requirements-fast.txt
+git fetch origin --prune
+python training/train_fast_model.py --include-remote-data
+python fast_detector.py training/output/fast/input_data/sim/fast/bill_20261205-235808 --out training/output/fast/predictions.csv
+```
+
+`--include-remote-data` 會將本機 `data/` 與各遠端分支 `data/` 的聯集複製到本機輸出資料夾；不修改原始資料，也不合併其他分支的程式。同路徑內容衝突會報錯。可只盤點：`python training/audit_fast_data.py --include-remote-data --report docs/FAST_DATA_AUDIT.md`。自備資料使用 `--data PATH`，不帶 `--include-remote-data`。輸出資料夾若含舊場次則須另選 `--out`，避免混入已刪除資料。
+
+normal/fast 的有效回合用於訓練，其餘情境保留為觸發率分析，不擅自改成正常標籤。主評估按整局切分，訓練內以整局隔離的 5 折選模與門檻。另比較時間規則、時間模型、盤面模型與時間＋盤面模型，scripted bot 分開報分。
+
+模型與所有輸出位於 `training/output/fast/`，由 git 忽略。根目錄 `fast_detector.py` 同時提供 CSV CLI 及 `FastDetector` 增量接口。相機確認間隔不等於看牌停頓，因此沒有人工起點時預設不評分；`--allow-confirmed-proxy` 可明示允許探索性測試。沒有修改相機 CLI、牌面辨識或原事件格式。

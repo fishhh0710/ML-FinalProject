@@ -15,4 +15,38 @@ python -u hand_tracking.py --camera 0 --backend dshow --auto-board --csv pointin
 
 安裝或相機有問題看 [SETUP](docs/SETUP.md)，要接手開發看 [AGENTS](AGENTS.md) 和 [TODO](docs/TODO.md)。
 
+### 16 張雙面含背面 AprilTag 模式（4×4 動態追蹤）
+
+若使用含背面 `tag36h11`（ID `100–131`）的 16 張牌，可改用 `--tag-board` 依卡片 ID 動態追蹤正反面與位置，不用等開局掃齊全部格位，翻牌時輕微推歪也能自動跟上：
+
+```powershell
+python -u hand_tracking.py --camera 0 --backend dshow --tag-board --slots 16 --rows 4 --cols 4 --tag-scale 1.5 --csv pointing_16.csv --timeline session_16.csv
+```
+
+- 遠處小 Tag 辨識穩時可省略 `--tag-scale 1.5` 以維持較高幀率。
+- 需要重產 A4 雙面列印（長邊翻轉）PDF 與 [decks/deck16_mixed.json](decks/deck16_mixed.json) 時執行：
+
+```powershell
+python tools/make_16card_pdf.py
+```
+
+### 情境③ 偵測與提示（只盯著同一區或一直翻同一張）
+
+`hand_tracking.py` 預設會透過 [repeat_detector.py](repeat_detector.py)（[models/repeat_detector.joblib](models/repeat_detector.joblib) + 規則護欄）即時偵測情境③，在右側遊戲面板顯示提示並寫入 `--timeline` CSV（`event = prompt_repeat`）；加上 `--no-repeat-prompt` 可關閉。
+
+```powershell
+# 離線分析既有紀錄（自動讀取同層 meta.json 或手動指定盤面）
+python repeat_detector.py data/sim/repeat/jyunnnn_20261201-202742
+python repeat_detector.py session_16.csv --rows 4 --cols 4 --out repeat_result.csv
+
+# 新增模擬資料後重訓情境③模型
+python training/train_repeat_model.py
+```
+
+### 測試
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
 沒有相機時，可以用電腦版翻牌模擬蒐集情境資料，見 [sim_game](sim_game/README.md)；把紀錄轉成訓練資料表見 [training](training/README.md)。

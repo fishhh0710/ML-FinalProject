@@ -13,7 +13,7 @@ python -u hand_tracking.py --camera 0 --backend dshow --auto-board --csv pointin
 
 用我們共用的 VCS-AR0234-C 相機和原本那八張牌。開局把牌白背朝上放好，等畫面找到八個格位再翻。第一次執行會下載手部模型。`D` 看事件紀錄，`Q` 或 `Esc` 結束。
 
-安裝或相機有問題看 [SETUP](docs/SETUP.md)，要接手開發看 [AGENTS](AGENTS.md) 和 [TODO](docs/TODO.md)。
+安裝或相機有問題看 [SETUP](docs/SETUP.md)，要接手開發看 [AGENTS](AGENTS.md) 和 [TODO](docs/TODO.md)；情境③ 與 16 張背面 AprilTag 技術交接見 [SCENARIO3_AND_16CARDS](docs/SCENARIO3_AND_16CARDS.md)。
 
 ### 16 張雙面含背面 AprilTag 模式（4×4 動態追蹤）
 

@@ -393,6 +393,156 @@ def detect_board_at_start(parser, cap, frame, locator, count, live, rows=None, c
             cv2.destroyAllWindows()
 
 
+def draw_overlay(frame, overlay, connections):
+    """Draw card, slot, hand, and HUD annotations onto a frame from an overlay snapshot."""
+    drawing = annotate(cv2, frame, overlay["card_result"])
+    for poly, color, text in overlay["slot_overlays"]:
+        cv2.polylines(drawing, [poly], True, color, 1, cv2.LINE_AA)
+        x, y = int(poly[0][0]), int(poly[0][1])
+        cv2.putText(drawing, text, (x, max(15, y - 5)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv2.LINE_AA)
+    for hand in overlay["hands"]:
+        draw_hand(drawing, hand["pts"], hand["color"], hand["title"], connections)
+        if hand["tip_text"]:
+            tip_px = hand["tip_px"]
+            cv2.circle(drawing, tip_px, 8, (0, 255, 255), 2)
+            cv2.putText(drawing, hand["tip_text"], (tip_px[0] + 10, max(20, tip_px[1] - 8)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2)
+    for trail_pts in overlay["trails"]:
+        for a, b in zip(trail_pts, trail_pts[1:]):
+            cv2.line(drawing, a, b, (0, 255, 255), 2)
+    cv2.putText(drawing, overlay["status_hud"],
+                (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 255), 2)
+    return drawing
+
+
+def process_one_frame(
+    frame, frame_idx, ts_ms, mp_module, landmarker, locator, tag_executor,
+    tracker, game, repeat_detector, timeline, timeline_file, flip_writer, flip_file,
+    cw, trails, trail_maxlen, connections, state_lock,
+):
+    """Run parallel hand + AprilTag detection, update trackers/CSVs, return overlay."""
+    h, w = frame.shape[:2]
+    active_roi = None if frame_idx % 10 == 0 else compute_board_roi(tracker, (w, h))
+    tag_future = tag_executor.submit(locator.locate, frame, None, active_roi)
+    try:
+        result = detect_hands_fast(mp_module, landmarker, frame, ts_ms)
+    finally:
+        card_result = tag_future.result()
+
+    frame_size = card_result["frame_size_px"]
+    hands_px = [[(int(lm.x * frame_size[0]), int(lm.y * frame_size[1])) for lm in lms]
+                for lms in result.hand_landmarks]
+    events = []
+    if tracker:
+        events = tracker.update(frame, card_result, hands_px)
+        with state_lock:
+            if game is not None:
+                game.update(events, ts_ms, frame, card_result["cards"])
+            if repeat_detector is not None and events:
+                for alert in repeat_detector.update_from_events(events, ts_ms):
+                    if game is not None:
+                        game.set_prompt(alert.prompt, alert.reason)
+                    if timeline is not None:
+                        timeline.emit(
+                            frame_idx, ts_ms, "prompt_repeat", "", "",
+                            f"score={alert.score:.3f};{alert.reason}"
+                        )
+                        timeline_file.flush()
+                    print(
+                        f"[Scenario 3 Prompt] t={ts_ms / 1000:.2f}s round={alert.round_id} "
+                        f"score={alert.score:.3f} ({alert.reason}): {alert.prompt}",
+                        flush=True,
+                    )
+        for event in events:
+            flip_writer.writerow([frame_idx, f"{ts_ms / 1000:.3f}", *event])
+        if events:
+            flip_file.flush()
+
+    seen = set()
+    hand_samples = []
+    hand_overlays = []
+    for i, lms in enumerate(result.hand_landmarks):
+        categories = result.handedness[i] if i < len(result.handedness) else []
+        label = categories[0].category_name if categories else "Unknown"
+        score = f"{categories[0].score:.3f}" if categories else ""
+        pts = hands_px[i]
+        tip = lms[INDEX_FINGERTIP]
+        point = (tip.x * frame_size[0], tip.y * frame_size[1])
+        card, status = card_at_point(point, frame_size, card_result["cards"])
+        slot = tracker.at(point) if tracker else None
+        if timeline:
+            card_id = slot.card_id if slot else ""
+            if slot and card and tracker.at(tuple(card["center_px"])) is slot:
+                card_id = card["card_id"]
+            hand_samples.append(HandSample(pts[0], label, slot.name if slot else "", card_id))
+
+        color = COLORS[i % len(COLORS)]
+        tip_text = ""
+        if status != "outside_frame":
+            card_label = card["card_id"] if card else slot.name if slot else status
+            if card and card["pose_source"] == "single_tag":
+                card_label += " (1 tag)"
+            tip_text = f"{card_label} {pts[INDEX_FINGERTIP]}"
+        hand_overlays.append({
+            "pts": pts,
+            "color": color,
+            "title": f"{label} {score}",
+            "tip_px": pts[INDEX_FINGERTIP],
+            "tip_text": tip_text,
+        })
+
+        row = [frame_idx, f"{ts_ms / 1000:.3f}", i, label, score]
+        for lm, (px, py) in zip(lms, pts):
+            row += [px, py, f"{lm.z:.4f}"]
+        row += [f"{point[0]:.2f}", f"{point[1]:.2f}"]
+        row += [card[key] if card else "" for key in ("card_id", "fruit", "pose_source")]
+        row.append(status)
+        if tracker:
+            row += [slot.name, slot.observation, slot.card_id] if slot else ["", "", ""]
+        cw.writerow(row)
+
+        if trail_maxlen:
+            trails.setdefault(label, deque(maxlen=trail_maxlen)).append(pts[0])
+            seen.add(label)
+
+    if timeline:
+        with state_lock:
+            previous_count = timeline.event_count
+            timeline.update(frame_idx, ts_ms, hand_samples, events)
+            if timeline.event_count != previous_count:
+                timeline_file.flush()
+
+    trail_lines = []
+    for label, trail in trails.items():
+        if label not in seen and trail:
+            trail.popleft()
+        if len(trail) >= 2:
+            trail_lines.append(list(trail))
+
+    slot_overlays = []
+    if tracker:
+        for slot in tracker.slots:
+            color = (240, 195, 40) if slot.observation != "unknown" else (140, 140, 140)
+            slot_overlays.append((
+                np.rint(slot.corners).astype(np.int32),
+                color,
+                f"{slot.name} {slot.observation}",
+            ))
+
+    status_hud = f"frame {frame_idx}  hands {len(result.hand_landmarks)}  cards {len(card_result['cards'])}"
+    if isinstance(tracker, CardTagBoardTracker):
+        status_hud += f"  tracked {len(tracker.slots)}/{tracker.slot_count}"
+
+    return {
+        "card_result": card_result,
+        "slot_overlays": slot_overlays,
+        "hands": hand_overlays,
+        "trails": trail_lines,
+        "status_hud": status_hud,
+    }
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     source = ap.add_mutually_exclusive_group(required=True)
@@ -578,275 +728,124 @@ def main():
             timeline_file = stack.enter_context(timeline_path.open("w", newline="", encoding="utf-8"))
             timeline = EventTimeline(csv.writer(timeline_file), (w, h), dwell_ms=args.dwell_ms)
             stack.callback(lambda: timeline.finish(last_frame_idx, max(0, last_ts_ms)))
-def draw_overlay(frame, overlay, connections):
-    """Draw card, slot, hand, and HUD annotations onto a frame from an overlay snapshot."""
-    drawing = annotate(cv2, frame, overlay["card_result"])
-    for poly, color, text in overlay["slot_overlays"]:
-        cv2.polylines(drawing, [poly], True, color, 1, cv2.LINE_AA)
-        x, y = int(poly[0][0]), int(poly[0][1])
-        cv2.putText(drawing, text, (x, max(15, y - 5)),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv2.LINE_AA)
-    for hand in overlay["hands"]:
-        draw_hand(drawing, hand["pts"], hand["color"], hand["title"], connections)
-        if hand["tip_text"]:
-            tip_px = hand["tip_px"]
-            cv2.circle(drawing, tip_px, 8, (0, 255, 255), 2)
-            cv2.putText(drawing, hand["tip_text"], (tip_px[0] + 10, max(20, tip_px[1] - 8)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2)
-    for trail_pts in overlay["trails"]:
-        for a, b in zip(trail_pts, trail_pts[1:]):
-            cv2.line(drawing, a, b, (0, 255, 255), 2)
-    cv2.putText(drawing, overlay["status_hud"],
-                (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 255), 2)
-    return drawing
+        start_ns = time.monotonic_ns()
+        state_lock = Lock()
+        with ThreadPoolExecutor(max_workers=1) as tag_executor:
+            if live:
+                overlay_lock = Lock()
+                shared_overlay = {"overlay": None, "ts_ms": 0}
+                worker_stop = Event()
+                worker_error = {"exc": None}
 
-
-def process_one_frame(
-    frame, frame_idx, ts_ms, mp_module, landmarker, locator, tag_executor,
-    tracker, game, repeat_detector, timeline, timeline_file, flip_writer, flip_file,
-    cw, trails, trail_maxlen, connections, state_lock,
-):
-    """Run parallel hand + AprilTag detection, update trackers/CSVs, return overlay."""
-    h, w = frame.shape[:2]
-    active_roi = None if frame_idx % 10 == 0 else compute_board_roi(tracker, (w, h))
-    tag_future = tag_executor.submit(locator.locate, frame, None, active_roi)
-    try:
-        result = detect_hands_fast(mp_module, landmarker, frame, ts_ms)
-    finally:
-        card_result = tag_future.result()
-
-    frame_size = card_result["frame_size_px"]
-    hands_px = [[(int(lm.x * frame_size[0]), int(lm.y * frame_size[1])) for lm in lms]
-                for lms in result.hand_landmarks]
-    events = []
-    if tracker:
-        events = tracker.update(frame, card_result, hands_px)
-        with state_lock:
-            if game is not None:
-                game.update(events, ts_ms, frame, card_result["cards"])
-            if repeat_detector is not None and events:
-                for alert in repeat_detector.update_from_events(events, ts_ms):
-                    if game is not None:
-                        game.set_prompt(alert.prompt, alert.reason)
-                    if timeline is not None:
-                        timeline.emit(
-                            frame_idx, ts_ms, "prompt_repeat", "", "",
-                            f"score={alert.score:.3f};{alert.reason}"
-                        )
-                        timeline_file.flush()
-                    print(
-                        f"[Scenario 3 Prompt] t={ts_ms / 1000:.2f}s round={alert.round_id} "
-                        f"score={alert.score:.3f} ({alert.reason}): {alert.prompt}",
-                        flush=True,
-                    )
-        for event in events:
-            flip_writer.writerow([frame_idx, f"{ts_ms / 1000:.3f}", *event])
-        if events:
-            flip_file.flush()
-
-    seen = set()
-    hand_samples = []
-    hand_overlays = []
-    for i, lms in enumerate(result.hand_landmarks):
-        categories = result.handedness[i] if i < len(result.handedness) else []
-        label = categories[0].category_name if categories else "Unknown"
-        score = f"{categories[0].score:.3f}" if categories else ""
-        pts = hands_px[i]
-        tip = lms[INDEX_FINGERTIP]
-        point = (tip.x * frame_size[0], tip.y * frame_size[1])
-        card, status = card_at_point(point, frame_size, card_result["cards"])
-        slot = tracker.at(point) if tracker else None
-        if timeline:
-            card_id = slot.card_id if slot else ""
-            if slot and card and tracker.at(tuple(card["center_px"])) is slot:
-                card_id = card["card_id"]
-            hand_samples.append(HandSample(pts[0], label, slot.name if slot else "", card_id))
-
-        color = COLORS[i % len(COLORS)]
-        tip_text = ""
-        if status != "outside_frame":
-            card_label = card["card_id"] if card else slot.name if slot else status
-            if card and card["pose_source"] == "single_tag":
-                card_label += " (1 tag)"
-            tip_text = f"{card_label} {pts[INDEX_FINGERTIP]}"
-        hand_overlays.append({
-            "pts": pts,
-            "color": color,
-            "title": f"{label} {score}",
-            "tip_px": pts[INDEX_FINGERTIP],
-            "tip_text": tip_text,
-        })
-
-        row = [frame_idx, f"{ts_ms / 1000:.3f}", i, label, score]
-        for lm, (px, py) in zip(lms, pts):
-            row += [px, py, f"{lm.z:.4f}"]
-        row += [f"{point[0]:.2f}", f"{point[1]:.2f}"]
-        row += [card[key] if card else "" for key in ("card_id", "fruit", "pose_source")]
-        row.append(status)
-        if tracker:
-            row += [slot.name, slot.observation, slot.card_id] if slot else ["", "", ""]
-        cw.writerow(row)
-
-        if trail_maxlen:
-            trails.setdefault(label, deque(maxlen=trail_maxlen)).append(pts[0])
-            seen.add(label)
-
-    if timeline:
-        with state_lock:
-            previous_count = timeline.event_count
-            timeline.update(frame_idx, ts_ms, hand_samples, events)
-            if timeline.event_count != previous_count:
-                timeline_file.flush()
-
-    trail_lines = []
-    for label, trail in trails.items():
-        if label not in seen and trail:
-            trail.popleft()
-        if len(trail) >= 2:
-            trail_lines.append(list(trail))
-
-    slot_overlays = []
-    if tracker:
-        for slot in tracker.slots:
-            color = (240, 195, 40) if slot.observation != "unknown" else (140, 140, 140)
-            slot_overlays.append((
-                np.rint(slot.corners).astype(np.int32),
-                color,
-                f"{slot.name} {slot.observation}",
-            ))
-
-    status_hud = f"frame {frame_idx}  hands {len(result.hand_landmarks)}  cards {len(card_result['cards'])}"
-    if isinstance(tracker, CardTagBoardTracker):
-        status_hud += f"  tracked {len(tracker.slots)}/{tracker.slot_count}"
-
-    return {
-        "card_result": card_result,
-        "slot_overlays": slot_overlays,
-        "hands": hand_overlays,
-        "trails": trail_lines,
-        "status_hud": status_hud,
-    }
-            raw_ms = (time.monotonic_ns() - start_ns) // 1_000_000 if live else int(frame_idx * 1000 / fps)
-            ts_ms = max(last_ts_ms + 1, raw_ms)
-            last_ts_ms = ts_ms
-            last_frame_idx = frame_idx
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-            result = landmarker.detect_for_video(image, ts_ms)
-            card_result = locator.locate(frame)
-            frame_size = card_result["frame_size_px"]
-            drawing = annotate(cv2, frame, card_result)
-            hands_px = [[(int(lm.x * frame_size[0]), int(lm.y * frame_size[1])) for lm in lms]
-                        for lms in result.hand_landmarks]
-            if tracker:
-                events = tracker.update(frame, card_result, hands_px)
-                if game is not None:
-                    game.update(events, ts_ms, frame, card_result["cards"])
-                if repeat_detector is not None and events:
-                    for alert in repeat_detector.update_from_events(events, ts_ms):
-                        if game is not None:
-                            game.set_prompt(alert.prompt, alert.reason)
-                        if timeline is not None:
-                            timeline.emit(
-                                frame_idx, ts_ms, "prompt_repeat", "", "",
-                                f"score={alert.score:.3f};{alert.reason}"
+                def vision_loop():
+                    nonlocal frame_idx, last_ts_ms, last_frame_idx
+                    cur_frame = frame
+                    try:
+                        while not worker_stop.is_set():
+                            raw_ms = (time.monotonic_ns() - start_ns) // 1_000_000
+                            ts_ms = max(last_ts_ms + 1, raw_ms)
+                            last_ts_ms = ts_ms
+                            last_frame_idx = frame_idx
+                            overlay = process_one_frame(
+                                cur_frame, frame_idx, ts_ms, mp, landmarker, locator, tag_executor,
+                                tracker, game, repeat_detector, timeline,
+                                timeline_file if timeline else None,
+                                flip_writer, flip_file, cw, trails, args.trail, connections,
+                                state_lock,
                             )
-                            timeline_file.flush()
-                        print(
-                            f"[Scenario 3 Prompt] t={ts_ms / 1000:.2f}s round={alert.round_id} "
-                            f"score={alert.score:.3f} ({alert.reason}): {alert.prompt}",
-                            flush=True,
+                            with overlay_lock:
+                                shared_overlay["overlay"] = overlay
+                                shared_overlay["ts_ms"] = ts_ms
+                            if writer:
+                                writer.write(draw_overlay(cur_frame, overlay, connections))
+                            frame_idx += 1
+                            if frame_idx % 100 == 0:
+                                csv_file.flush()
+                                print(f"{frame_idx} frames")
+
+                            next_frame = None
+                            while not worker_stop.is_set():
+                                try:
+                                    next_frame = cap.frames.get(timeout=0.05)
+                                    break
+                                except Empty:
+                                    if cap.error:
+                                        return
+                            if next_frame is None:
+                                break
+                            cur_frame = next_frame
+                    except BaseException as exc:
+                        worker_error["exc"] = exc
+
+                worker = Thread(target=vision_loop, daemon=True)
+                worker.start()
+                try:
+                    while True:
+                        if worker_error["exc"] is not None:
+                            raise worker_error["exc"]
+                        latest_frame, cap_err = cap.get_latest()
+                        if cap_err:
+                            raise SystemExit(f"Camera stopped returning frames. CSV saved to {csv_path}")
+                        display_base = latest_frame if latest_frame is not None else frame
+                        with overlay_lock:
+                            cur_overlay = shared_overlay["overlay"]
+                            cur_ts_ms = shared_overlay["ts_ms"]
+                        drawing = (
+                            draw_overlay(display_base, cur_overlay, connections)
+                            if cur_overlay is not None else display_base.copy()
                         )
-                for event in events:
-                    flip_writer.writerow([frame_idx, f"{ts_ms / 1000:.3f}", *event])
-                if events:
-                    flip_file.flush()
-                tracker.draw(drawing)
-
-            seen = set()
-            hand_samples = []
-            for i, lms in enumerate(result.hand_landmarks):
-                categories = result.handedness[i] if i < len(result.handedness) else []
-                label = categories[0].category_name if categories else "Unknown"
-                score = f"{categories[0].score:.3f}" if categories else ""
-                pts = hands_px[i]
-                tip = lms[INDEX_FINGERTIP]
-                point = (tip.x * frame_size[0], tip.y * frame_size[1])
-                card, status = card_at_point(point, frame_size, card_result["cards"])
-                slot = tracker.at(point) if tracker else None
-                if timeline:
-                    card_id = slot.card_id if slot else ""
-                    if slot and card and tracker.at(tuple(card["center_px"])) is slot:
-                        card_id = card["card_id"]
-                    hand_samples.append(HandSample(pts[0], label, slot.name if slot else "", card_id))
-
-                color = COLORS[i % len(COLORS)]
-                draw_hand(drawing, pts, color, f"{label} {score}", connections)
-                if status != "outside_frame":
-                    tip_px = pts[INDEX_FINGERTIP]
-                    cv2.circle(drawing, tip_px, 8, (0, 255, 255), 2)
-                    card_label = card["card_id"] if card else slot.name if slot else status
-                    if card and card["pose_source"] == "single_tag":
-                        card_label += " (1 tag)"
-                    cv2.putText(drawing, f"{card_label} {tip_px}", (tip_px[0] + 10, max(20, tip_px[1] - 8)),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2)
-
-                row = [frame_idx, f"{ts_ms / 1000:.3f}", i, label, score]
-                for lm, (px, py) in zip(lms, pts):
-                    row += [px, py, f"{lm.z:.4f}"]
-                row += [f"{point[0]:.2f}", f"{point[1]:.2f}"]
-                row += [card[key] if card else "" for key in ("card_id", "fruit", "pose_source")]
-                row.append(status)
-                if tracker:
-                    row += [slot.name, slot.observation, slot.card_id] if slot else ["", "", ""]
-                cw.writerow(row)
-
-                if args.trail:
-                    trails.setdefault(label, deque(maxlen=args.trail)).append(pts[0])
-                    seen.add(label)
-
-            if timeline:
-                previous_count = timeline.event_count
-                timeline.update(frame_idx, ts_ms, hand_samples, events)
-                if timeline.event_count != previous_count:
-                    timeline_file.flush()
-
-            for label, trail in trails.items():
-                if label not in seen and trail:
-                    trail.popleft()
-                for a, b in zip(trail, list(trail)[1:]):
-                    cv2.line(drawing, a, b, (0, 255, 255), 2)
-
-            status_hud = f"frame {frame_idx}  hands {len(result.hand_landmarks)}  cards {len(card_result['cards'])}"
-            if isinstance(tracker, CardTagBoardTracker):
-                status_hud += f"  tracked {len(tracker.slots)}/{tracker.slot_count}"
-            cv2.putText(drawing, status_hud,
-                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 255), 2)
-            if writer:
-                writer.write(drawing)
-            frame_idx += 1
-            if show:
-                if game_panel is not None and not show_debug:
-                    preview = game_panel.render(drawing)
-                else:
-                    preview = timeline.preview(drawing, ts_ms) if timeline else drawing
-                window.show(preview)
-                key, reason = window.poll()
-                if key in (ord("d"), ord("D")):
-                    show_debug = not show_debug
-                if reason:
-                    print(f"Stopped: {reason}.", flush=True)
-                    break
-            if frame_idx % 100 == 0:
-                csv_file.flush()
-                print(f"{frame_idx} frames")
-            ok, frame, toggle_debug = read_frame(cap, window, allow_d=True)
-            if toggle_debug:
-                show_debug = not show_debug
-            if not ok:
-                if live:
-                    raise SystemExit(f"Camera stopped returning frames. CSV saved to {csv_path}")
-                break
+                        with state_lock:
+                            if game_panel is not None and not show_debug:
+                                preview = game_panel.render(drawing)
+                            else:
+                                preview = timeline.preview(drawing, cur_ts_ms) if timeline else drawing
+                        window.show(preview)
+                        key, reason = window.poll()
+                        if key in (ord("d"), ord("D")):
+                            show_debug = not show_debug
+                        if reason:
+                            print(f"Stopped: {reason}.", flush=True)
+                            break
+                        time.sleep(0.015)
+                finally:
+                    worker_stop.set()
+                    worker.join(timeout=2.0)
+            else:
+                while True:
+                    ts_ms = max(last_ts_ms + 1, int(frame_idx * 1000 / fps))
+                    last_ts_ms = ts_ms
+                    last_frame_idx = frame_idx
+                    overlay = process_one_frame(
+                        frame, frame_idx, ts_ms, mp, landmarker, locator, tag_executor,
+                        tracker, game, repeat_detector, timeline,
+                        timeline_file if timeline else None,
+                        flip_writer, flip_file, cw, trails, args.trail, connections,
+                        state_lock,
+                    )
+                    drawing = draw_overlay(frame, overlay, connections)
+                    if writer:
+                        writer.write(drawing)
+                    frame_idx += 1
+                    if show:
+                        if game_panel is not None and not show_debug:
+                            preview = game_panel.render(drawing)
+                        else:
+                            preview = timeline.preview(drawing, ts_ms) if timeline else drawing
+                        window.show(preview)
+                        key, reason = window.poll()
+                        if key in (ord("d"), ord("D")):
+                            show_debug = not show_debug
+                        if reason:
+                            print(f"Stopped: {reason}.", flush=True)
+                            break
+                    if frame_idx % 100 == 0:
+                        csv_file.flush()
+                        print(f"{frame_idx} frames")
+                    ok, frame, toggle_debug = read_frame(cap, window, allow_d=True)
+                    if toggle_debug:
+                        show_debug = not show_debug
+                    if not ok:
+                        break
 
     print(f"Processed {frame_idx} frames. CSV: {csv_path}")
     if flips_path:

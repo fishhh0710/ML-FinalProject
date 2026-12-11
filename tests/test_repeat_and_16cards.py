@@ -223,6 +223,21 @@ class SixteenCardVisionTests(unittest.TestCase):
         self.assertEqual(hit.card_id, "car_1")
         self.assertEqual(hit.name, car1_slot)
 
+    @unittest.skipUnless(PDF_16_PATH.is_file(), "Generated 16-card PDF not present")
+    def test_roi_locate_preserves_full_frame_coordinates(self):
+        back_board, _, slot_rects = _render_16_grid_frames()
+        locator = CardLocator()
+        full_res = locator.locate(back_board)
+        _, dx, dy, cw, ch = slot_rects[0]
+        roi = (dx - 20, dy - 20, dx + cw + 20, dy + ch + 20)
+        roi_res = locator.locate(back_board, roi=roi)
+        self.assertEqual(roi_res["frame_size_px"], full_res["frame_size_px"])
+        self.assertEqual(len(roi_res["back_cards"]), 1)
+        self.assertEqual(roi_res["back_cards"][0]["card_id"], "car_1")
+        full_car1 = next(c for c in full_res["back_cards"] if c["card_id"] == "car_1")
+        self.assertAlmostEqual(roi_res["back_cards"][0]["center_px"][0], full_car1["center_px"][0], delta=1.5)
+        self.assertAlmostEqual(roi_res["back_cards"][0]["center_px"][1], full_car1["center_px"][1], delta=1.5)
+
 
 class RepeatDetectorTests(unittest.TestCase):
     def _run_rounds(self, detector: RepeatDetector, pairs):

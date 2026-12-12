@@ -1,4 +1,4 @@
-"""Track card flips in fixed slots using front AprilTags and plain white backs."""
+"""Track card flips in fixed slots using front/back AprilTags and plain white backs."""
 
 import json
 from dataclasses import dataclass
@@ -25,6 +25,7 @@ class Slot:
     transform: np.ndarray
     contrast: float
     white_level: float
+    back_mode: str = "white"
     face: str = "unknown"
     card_id: str = ""
     observation: str = "unknown"
@@ -44,6 +45,9 @@ class BoardTracker:
             raise ValueError("Calibration must use the current input resolution.")
         self.size = (width, height)
         self.confirmations = confirmations
+        self.rows = calibration.get("rows")
+        self.cols = calibration.get("cols")
+        default_mode = calibration.get("mode", "white")
         self.slots = []
         entries = calibration.get("slots", [])
         if not entries:
@@ -56,11 +60,21 @@ class BoardTracker:
                 raise ValueError(f"Invalid corners for {entry['slot_id']}.")
             if any(cv2.intersectConvexConvex(corners, slot.corners)[0] > 1 for slot in self.slots):
                 raise ValueError("Calibration slots must not overlap.")
-            contrast, white = float(entry["contrast"]), float(entry["white_level"])
-            if not (25 <= contrast <= 255 and 100 <= white <= 255):
-                raise ValueError(f"{entry['slot_id']} needs a white card back on a darker surface.")
+            entry_mode = entry.get("mode", default_mode)
+            if entry_mode == "back_tag":
+                contrast = float(entry.get("contrast", 0.0))
+                white = float(entry.get("white_level", 0.0))
+            else:
+                contrast, white = float(entry["contrast"]), float(entry["white_level"])
+                if not (25 <= contrast <= 255 and 100 <= white <= 255):
+                    raise ValueError(f"{entry['slot_id']} needs a white card back on a darker surface.")
             self.slots.append(Slot(entry["slot_id"], corners,
-                                   cv2.getPerspectiveTransform(corners, CARD_PATCH), contrast, white))
+                                   cv2.getPerspectiveTransform(corners, CARD_PATCH),
+                                   contrast, white, back_mode=entry_mode))
+
+    @property
+    def slot_count(self):
+        return len(self.slots)
 
     def at(self, point):
         hits = [slot for slot in self.slots
@@ -75,6 +89,11 @@ class BoardTracker:
             slot = self.at(tuple(card["center_px"]))
             if slot:
                 fronts[slot.name].append(card)
+        backs = {slot.name: [] for slot in self.slots}
+        for card in card_result.get("back_cards", []):
+            slot = self.at(tuple(card["center_px"]))
+            if slot:
+                backs[slot.name].append(card)
         tags_by_slot = {slot.name: set() for slot in self.slots}
         for tag in card_result["tags"]:
             slot = self.at(tuple(np.mean(tag["corners_px"], axis=0)))
@@ -85,13 +104,20 @@ class BoardTracker:
         events = []
         for slot in self.slots:
             candidates = fronts[slot.name]
-            if len(candidates) == 1 and tags_by_slot[slot.name].issubset(candidates[0]["marker_ids"]):
+            back_cands = backs[slot.name]
+            if (len(candidates) == 1 and not back_cands
+                    and tags_by_slot[slot.name].issubset(candidates[0]["marker_ids"])):
                 card = candidates[0]
                 observation = ("up", card["card_id"])
                 evidence = card["pose_source"]
-            elif candidates or tags_by_slot[slot.name] or self._hand_overlaps(slot, hand_boxes):
+            elif (not candidates and len(back_cands) == 1
+                    and tags_by_slot[slot.name].issubset(back_cands[0]["marker_ids"])):
+                back_card = back_cands[0]
+                observation = ("down", "")
+                evidence = f"back_{back_card['pose_source']}"
+            elif candidates or back_cands or tags_by_slot[slot.name] or self._hand_overlaps(slot, hand_boxes):
                 observation, evidence = (), ""
-            elif self._white_back(gray, slot):
+            elif slot.back_mode == "white" and self._white_back(gray, slot):
                 observation, evidence = ("down", ""), "white_back"
             else:
                 observation, evidence = (), ""
@@ -319,3 +345,284 @@ def select_card_grid(candidates, count):
     if best is None or next_score - best_score < 0.10:
         return None
     return [candidates[i] for row in best for i in row]
+
+
+def detect_tag_board(card_result, count, frame_size, rows=None, cols=None):
+    """Build slot calibration directly from detected back-facing AprilTag cards."""
+    width, height = frame_size
+    back_cards = card_result.get("back_cards", [])
+    valid_quads = []
+    for card in back_cards:
+        corners = np.float32(card["corners_px"])
+        if (corners.shape != (4, 2) or not np.isfinite(corners).all()
+                or not cv2.isContourConvex(corners) or cv2.contourArea(corners, oriented=True) < 100
+                or np.any(corners < 0) or np.any(corners >= [width, height])):
+            continue
+        if any(cv2.intersectConvexConvex(corners, prev)[0] > 1 for prev, _ in valid_quads):
+            continue
+        valid_quads.append((corners, card))
+
+    if len(valid_quads) != count:
+        return None
+
+    heights = [float(np.ptp(c[:, 1])) for c, _ in valid_quads]
+    median_h = float(np.median(heights)) if heights else 50.0
+    ordered = sorted(valid_quads, key=lambda item: item[1]["center_px"][1])
+
+    row_groups = []
+    for item in ordered:
+        cy = item[1]["center_px"][1]
+        if not row_groups:
+            row_groups.append([item])
+        else:
+            prev_cy = float(np.mean([x[1]["center_px"][1] for x in row_groups[-1]]))
+            if cy - prev_cy > 0.45 * median_h:
+                row_groups.append([item])
+            else:
+                row_groups[-1].append(item)
+
+    if rows is not None and len(row_groups) != rows:
+        if count % rows != 0:
+            return None
+        per_row = count // rows
+        row_groups = [ordered[r * per_row:(r + 1) * per_row] for r in range(rows)]
+
+    row_groups = [sorted(group, key=lambda item: item[1]["center_px"][0]) for group in row_groups]
+    row_lengths = {len(g) for g in row_groups}
+    if cols is not None and row_lengths != {cols}:
+        if rows is None and count % cols == 0:
+            inferred_rows = count // cols
+            row_groups = [sorted(ordered[r * cols:(r + 1) * cols], key=lambda item: item[1]["center_px"][0])
+                          for r in range(inferred_rows)]
+        else:
+            return None
+
+    inferred_rows = len(row_groups)
+    inferred_cols = len(row_groups[0]) if len({len(g) for g in row_groups}) == 1 else (cols or count)
+    slots = []
+    idx = 1
+    for group in row_groups:
+        for corners, _ in group:
+            slots.append({
+                "slot_id": f"S{idx:02}",
+                "corners_px": corners.tolist(),
+                "mode": "back_tag",
+            })
+            idx += 1
+
+    return {
+        "frame_size_px": [width, height],
+        "rows": inferred_rows,
+        "cols": inferred_cols,
+        "mode": "back_tag",
+        "slots": slots,
+    }
+
+
+@dataclass
+class DynamicCardSlot:
+    name: str
+    card_id: str
+    corners: np.ndarray
+    center: tuple[float, float]
+    face: str = "unknown"
+    observation: str = "unknown"
+    pending: tuple = ()
+    count: int = 0
+
+
+def _infer_grid_shape(count: int, rows: int | None, cols: int | None) -> tuple[int, int]:
+    if rows and cols:
+        return int(rows), int(cols)
+    defaults = {8: (2, 4), 12: (3, 4), 14: (2, 7), 16: (4, 4), 18: (3, 6), 48: (6, 8)}
+    if not rows and not cols and count in defaults:
+        return defaults[count]
+    r = int(rows) if rows else (max(1, (count + int(cols) - 1) // int(cols)) if cols else 2)
+    c = int(cols) if cols else max(1, (count + r - 1) // r)
+    return r, c
+
+
+class CardTagBoardTracker:
+    """Track cards dynamically by card_id using both front and back AprilTags.
+
+    Does not require all cards to appear at startup and tolerates cards being
+    nudged or slid during play.
+    """
+
+    def __init__(self, frame, count=16, rows=None, cols=None, confirmations=3):
+        height, width = frame.shape[:2]
+        self.size = (width, height)
+        self.expected_slots = max(1, int(count))
+        self.rows, self.cols = _infer_grid_shape(self.expected_slots, rows, cols)
+        self.confirmations = confirmations
+        self.cards: dict[str, DynamicCardSlot] = {}
+        self._slots_locked = False
+        self._frame_count = 0
+
+    @property
+    def slot_count(self) -> int:
+        return max(self.expected_slots, len(self.cards))
+
+    @property
+    def slots(self) -> list[DynamicCardSlot]:
+        return sorted(self.cards.values(), key=lambda s: s.name)
+
+    def at(self, point):
+        hits = [slot for slot in self.cards.values()
+                if cv2.pointPolygonTest(slot.corners, point, False) >= 0]
+        return hits[0] if len(hits) == 1 else None
+
+    def _assign_slot_ids(self):
+        if not self.cards:
+            return
+        total_grid = max(self.slot_count, self.rows * self.cols)
+        if not self._slots_locked and len(self.cards) == self.rows * self.cols:
+            ordered_y = sorted(self.cards.values(), key=lambda s: s.center[1])
+            idx = 1
+            for r in range(self.rows):
+                chunk = sorted(
+                    ordered_y[r * self.cols:(r + 1) * self.cols],
+                    key=lambda s: s.center[0],
+                )
+                for slot in chunk:
+                    slot.name = f"S{idx:02}"
+                    idx += 1
+            return
+
+        if not self._slots_locked:
+            used_names = set()
+            unassigned = list(self.cards.values())
+        else:
+            used_names = {s.name for s in self.cards.values() if s.name}
+            unassigned = [s for s in self.cards.values() if not s.name]
+
+        if not unassigned:
+            return
+
+        all_centers = [s.center for s in self.cards.values()]
+        xs = [p[0] for p in all_centers]
+        ys = [p[1] for p in all_centers]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        use_bbox = len(all_centers) >= 2 and (max_x - min_x > 40.0) and (max_y - min_y > 40.0)
+        width, height = self.size
+
+        def norm_pos(pt):
+            if use_bbox:
+                return ((pt[0] - min_x) / (max_x - min_x), (pt[1] - min_y) / (max_y - min_y))
+            return (pt[0] / max(1, width - 1), pt[1] / max(1, height - 1))
+
+        available = []
+        for idx in range(total_grid):
+            name = f"S{idx + 1:02}"
+            if name in used_names:
+                continue
+            r, c = divmod(idx, self.cols)
+            gx = c / max(1, self.cols - 1) if self.cols > 1 else 0.5
+            gy = r / max(1, self.rows - 1) if self.rows > 1 else 0.5
+            available.append((name, gx, gy))
+
+        pairs = []
+        for slot in unassigned:
+            nx, ny = norm_pos(slot.center)
+            for name, gx, gy in available:
+                d2 = (nx - gx) ** 2 + (ny - gy) ** 2
+                pairs.append((d2, slot.card_id, name))
+        pairs.sort(key=lambda item: item[0])
+
+        assigned_cards = set()
+        for _, card_id, name in pairs:
+            if card_id in assigned_cards or name in used_names:
+                continue
+            self.cards[card_id].name = name
+            assigned_cards.add(card_id)
+            used_names.add(name)
+
+    def update(self, frame, card_result, hands_px):
+        if (frame.shape[1], frame.shape[0]) != self.size:
+            raise ValueError("Input resolution changed after initialization.")
+        self._frame_count += 1
+
+        front_by_id = {}
+        for card in card_result.get("cards", []):
+            cid = card["card_id"]
+            front_by_id[cid] = card if cid not in front_by_id else None
+        back_by_id = {}
+        for card in card_result.get("back_cards", []):
+            cid = card["card_id"]
+            back_by_id[cid] = card if cid not in back_by_id else None
+
+        added_new = False
+        for cid in sorted(set(front_by_id) | set(back_by_id)):
+            f_card = front_by_id.get(cid)
+            b_card = back_by_id.get(cid)
+            if f_card is not None and b_card is None:
+                chosen = f_card
+            elif b_card is not None and f_card is None:
+                chosen = b_card
+            else:
+                continue
+            corners = np.float32(chosen["corners_px"])
+            if corners.shape != (4, 2) or not np.isfinite(corners).all():
+                continue
+            center = (float(chosen["center_px"][0]), float(chosen["center_px"][1]))
+            if cid not in self.cards:
+                self.cards[cid] = DynamicCardSlot(
+                    name="",
+                    card_id=cid,
+                    corners=corners,
+                    center=center,
+                )
+                added_new = True
+            else:
+                self.cards[cid].corners = corners
+                self.cards[cid].center = center
+
+        if added_new:
+            self._assign_slot_ids()
+
+        events = []
+        for cid, slot in sorted(self.cards.items()):
+            f_card = front_by_id.get(cid)
+            b_card = back_by_id.get(cid)
+            if f_card is not None and b_card is None:
+                observation = ("up", cid)
+                evidence = f_card["pose_source"]
+            elif b_card is not None and f_card is None:
+                observation = ("down", "")
+                evidence = f"back_{b_card['pose_source']}"
+            else:
+                observation, evidence = (), ""
+
+            slot.observation = observation[0] if observation else "unknown"
+            if observation != slot.pending:
+                slot.pending, slot.count = observation, 0
+            if not observation:
+                continue
+            slot.count += 1
+            if slot.count != self.confirmations:
+                continue
+
+            face, obs_card_id = observation
+            if face == "up" and slot.face != "up":
+                is_flip = slot.face == "down" or self._frame_count > 10
+                if is_flip:
+                    self._slots_locked = True
+                events.append((
+                    "flip_up" if is_flip else "front_seen",
+                    slot.name,
+                    obs_card_id,
+                    evidence,
+                ))
+            elif face == "down" and slot.face == "up":
+                events.append(("flip_down", slot.name, slot.card_id, evidence))
+            slot.face = face
+        return events
+
+    def draw(self, frame):
+        for slot in self.slots:
+            color = (240, 195, 40) if slot.observation != "unknown" else (140, 140, 140)
+            cv2.polylines(frame, [np.rint(slot.corners).astype(np.int32)], True, color, 1, cv2.LINE_AA)
+            x, y = np.rint(slot.corners[0]).astype(int)
+            cv2.putText(frame, f"{slot.name} {slot.observation}", (x, max(15, y - 5)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv2.LINE_AA)

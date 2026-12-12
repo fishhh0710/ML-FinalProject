@@ -19,6 +19,7 @@ import numpy as np
 
 
 TAG_FAMILY = "tag36h11"
+DEFAULT_DECK_PATH = Path(__file__).resolve().parent / "decks" / "deck16_mixed.json"
 
 # For each card: ID, outline (TL, TR, BR, BL), then the two AprilTag IDs and
 # their corners in OpenCV's decoded tag orientation, all in the reference photo.
@@ -58,6 +59,23 @@ CARDS = (
 )
 
 
+def load_deck(path: Path):
+    """Load front and back AprilTag card specs from a deck JSON file."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    front_specs, back_specs = [], []
+    for entry in data.get("cards", []):
+        outline = tuple(tuple(float(v) for v in pt) for pt in entry["outline_px"])
+        if entry.get("front_tags"):
+            ftags = {int(tid): tuple(tuple(float(v) for v in pt) for pt in quad)
+                     for tid, quad in entry["front_tags"].items()}
+            front_specs.append((entry["card_id"], outline, ftags))
+        if entry.get("back_tags"):
+            btags = {int(tid): tuple(tuple(float(v) for v in pt) for pt in quad)
+                     for tid, quad in entry["back_tags"].items()}
+            back_specs.append((entry["card_id"], outline, btags))
+    return front_specs, back_specs
+
+
 def load_opencv():
     try:
         import cv2
@@ -68,10 +86,10 @@ def load_opencv():
     return cv2
 
 
-def card_positions(cv, markers, duplicate_ids):
+def card_positions(cv, markers, duplicate_ids, card_specs=CARDS, side=None):
     """Recover visible card polygons using current and reference tag corners."""
     cards = []
-    for label, outline, templates in CARDS:
+    for label, outline, templates in card_specs:
         if duplicate_ids.intersection(templates):
             continue
         visible_ids = [tag_id for tag_id in templates if tag_id in markers]
@@ -109,7 +127,7 @@ def card_positions(cv, markers, duplicate_ids):
         center = np.cross(np.cross(tl, br), np.cross(tr, bl))
         center_xy = center[:2] / center[2]
         edge = corners[1] - corners[0]
-        cards.append({
+        entry = {
             "card_id": label,
             "fruit": label.rsplit("_", 1)[0],
             "marker_ids": list(templates),
@@ -118,30 +136,71 @@ def card_positions(cv, markers, duplicate_ids):
             "center_px": center_xy.round(2).tolist(),
             "corners_px": corners.astype(float).round(2).tolist(),
             "angle_deg": round(math.degrees(math.atan2(edge[1], edge[0])), 2),
-        })
+        }
+        if side is not None:
+            entry["side"] = side
+        cards.append(entry)
     return cards
 
 
 class CardLocator:
-    """Find raw AprilTags and known fruit cards in one frame."""
+    """Find raw AprilTags and known cards (front & back) in one frame."""
 
-    def __init__(self):
+    def __init__(self, deck_path: Path | None = None, upscale: float = 1.0):
         self.cv = load_opencv()
         aruco = self.cv.aruco
         dictionary = aruco.getPredefinedDictionary(aruco.DICT_APRILTAG_36h11)
         params = aruco.DetectorParameters()
         params.cornerRefinementMethod = aruco.CORNER_REFINE_SUBPIX
+        params.minMarkerPerimeterRate = 0.015
+        params.polygonalApproxAccuracyRate = 0.05
+        params.adaptiveThreshWinSizeMin = 7
+        params.adaptiveThreshWinSizeMax = 23
+        params.adaptiveThreshWinSizeStep = 10
         self.detector = aruco.ArucoDetector(dictionary, params)
+        self.upscale = max(1.0, float(upscale))
+        self.front_specs = list(CARDS)
+        self.back_specs = []
+        target_deck = Path(deck_path) if deck_path is not None else (
+            DEFAULT_DECK_PATH if DEFAULT_DECK_PATH.is_file() else None
+        )
+        if target_deck is not None:
+            front_extra, back_extra = load_deck(target_deck)
+            existing_front = {spec[0] for spec in self.front_specs}
+            self.front_specs.extend(s for s in front_extra if s[0] not in existing_front)
+            self.back_specs.extend(back_extra)
 
-    def locate(self, frame):
-        """Accept a uint8 BGR or grayscale image. Return a JSON-ready result."""
-        gray = self.cv.cvtColor(frame, self.cv.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
-        corners, ids, _ = self.detector.detectMarkers(gray)
-        detections = [] if ids is None else sorted(
-            ((int(tag_id), np.asarray(quad, dtype=np.float32).reshape(4, 2))
+    def _detect_raw(self, gray, scale: float = 1.0, offset=(0.0, 0.0)):
+        target = gray if scale <= 1.0 else self.cv.resize(
+            gray, None, fx=scale, fy=scale, interpolation=self.cv.INTER_CUBIC
+        )
+        corners, ids, _ = self.detector.detectMarkers(target)
+        if ids is None:
+            return []
+        ox, oy = offset
+        shift = np.float32([ox, oy])
+        return sorted(
+            ((int(tag_id), (np.asarray(quad, dtype=np.float32).reshape(4, 2) / scale) + shift)
              for tag_id, quad in zip(ids.ravel(), corners)),
             key=lambda detection: detection[0],
         )
+
+    def locate(self, frame, upscale: float | None = None, roi=None):
+        """Accept a uint8 BGR or grayscale image. Return a JSON-ready result."""
+        gray = self.cv.cvtColor(frame, self.cv.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+        height, width = gray.shape
+        ox, oy = 0, 0
+        work_gray = gray
+        if roi is not None:
+            x1 = max(0, min(width, int(roi[0])))
+            y1 = max(0, min(height, int(roi[1])))
+            x2 = max(0, min(width, int(roi[2])))
+            y2 = max(0, min(height, int(roi[3])))
+            if x2 - x1 >= 32 and y2 - y1 >= 32:
+                work_gray = gray[y1:y2, x1:x2]
+                ox, oy = x1, y1
+
+        detections = self._detect_raw(work_gray, 1.0, (ox, oy))
         markers = {}
         duplicates = set()
         for tag_id, quad in detections:
@@ -149,7 +208,21 @@ class CardLocator:
                 duplicates.add(tag_id)
             markers[tag_id] = quad
 
-        height, width = gray.shape
+        scale = self.upscale if upscale is None else max(1.0, float(upscale))
+        if scale > 1.0:
+            up_detections = self._detect_raw(work_gray, scale, (ox, oy))
+            up_counts = {}
+            for tag_id, _ in up_detections:
+                up_counts[tag_id] = up_counts.get(tag_id, 0) + 1
+            for tag_id, quad in up_detections:
+                if tag_id in markers:
+                    continue
+                if up_counts[tag_id] > 1:
+                    duplicates.add(tag_id)
+                markers[tag_id] = quad
+                detections.append((tag_id, quad))
+            detections.sort(key=lambda detection: detection[0])
+
         return {
             "tag_family": TAG_FAMILY,
             "frame_size_px": [width, height],
@@ -159,7 +232,8 @@ class CardLocator:
                 {"tag_id": tag_id, "corners_px": quad.astype(float).round(2).tolist()}
                 for tag_id, quad in detections
             ],
-            "cards": card_positions(self.cv, markers, duplicates),
+            "cards": card_positions(self.cv, markers, duplicates, self.front_specs),
+            "back_cards": card_positions(self.cv, markers, duplicates, self.back_specs, side="back"),
         }
 
 
@@ -170,6 +244,16 @@ def annotate(cv, frame, result):
         cv.polylines(image, [tag_quad], True, (250, 200, 60), 1, cv.LINE_AA)
         x, y = map(int, tag_quad[0])
         cv.putText(image, str(tag["tag_id"]), (x, y - 4), cv.FONT_HERSHEY_SIMPLEX, 0.45, (250, 200, 60), 1, cv.LINE_AA)
+    for card in result.get("back_cards", []):
+        color = (220, 175, 70) if card["pose_source"] == "both_tags" else (210, 140, 110)
+        corners = np.rint(card["corners_px"]).astype(np.int32)
+        center = tuple(np.rint(card["center_px"]).astype(int))
+        cv.polylines(image, [corners], True, color, 2, cv.LINE_AA)
+        cv.circle(image, center, 4, color, -1, cv.LINE_AA)
+        text_point = (center[0] + 8, center[1] - 8)
+        label = f"BACK {card['card_id']}"
+        cv.putText(image, label, text_point, cv.FONT_HERSHEY_SIMPLEX, 0.48, (0, 0, 0), 3, cv.LINE_AA)
+        cv.putText(image, label, text_point, cv.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv.LINE_AA)
     for card in result["cards"]:
         color = (45, 224, 85) if card["pose_source"] == "both_tags" else (45, 190, 245)
         corners = np.rint(card["corners_px"]).astype(np.int32)

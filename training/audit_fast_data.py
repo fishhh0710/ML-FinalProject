@@ -125,7 +125,7 @@ def audit(data, out, include_remote=False):
             problems["duplicate_round_label"] += 1
         if labels and set(label_ids) != {r["round_id"] for r in rows}:
             problems["label_round_id_mismatch"] += 1
-        if any(r["label"] not in ("normal", "fast", "jumpy", "repeat", "uncertain") for r in labels):
+        if any(r["label"] not in ("normal", "fast", "jumpy", "repeat", "no_strategy", "uncertain") for r in labels):
             problems["unknown_label"] += 1
         if str(meta.get("source", "")).startswith("sim_game") and any(r["label"] != meta.get("scenario") for r in labels):
             problems["scenario_label_mismatch"] += 1

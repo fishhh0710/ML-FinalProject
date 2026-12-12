@@ -5,3 +5,7 @@ numpy==2.4.6
 pillow==12.2.0
 scikit-learn>=1.6
 joblib>=1.4
+# 內建語音（sim_game / hand_tracking --speech，local_speech.py）
+faster-whisper==1.2.1
+pypinyin
+sounddevice

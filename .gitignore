@@ -9,6 +9,7 @@ test-output/
 *.mp4
 !/data/sim/*/*/timeline.csv
 !/data/sim/*/*/labels.csv
+!/data/sim/*/*/speech.csv
 !/benchmark/splits.csv
 benchmark/models/*
 !/benchmark/models/svm.joblib

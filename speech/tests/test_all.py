@@ -17,6 +17,9 @@ from mcd.speech.judge import judge
 
 # (sentence, expected labels in order) -- add your recorded sentences here
 CASES = [
+    ("這是一台車子", ["汽車"]),                          # 口語別名 -> 正式名稱
+    ("我們坐巴士", ["公車"]),
+    ("這不是巴士", ["非公車"]),
     ("我覺得這是檸檬", ["檸檬"]),
     ("我覺得這不像是葡萄", ["非葡萄"]),
     ("這不是西瓜", ["非西瓜"]),
@@ -268,7 +271,31 @@ def test_say_check_ignores_negation_and_speech_before_flip():
 def test_say_check_next_flip_closes_previous_card():
     t, bus, sc, sp = _say_setup()
     _flip(bus, "elephant"); t[0] = 3; _flip(bus, "lion"); t[0] = 4; sp.handle_text("獅子")
-    assert _results(bus) == ["no_answer", "correct"]
+    assert _results(bus) == ["correct"]               # 大象那張還在等可能晚到的語音
+    t[0] = 3 + CFG["say_check"]["late_s"]; sc.tick()
+    assert _results(bus) == ["correct", "no_answer"]
+
+
+def test_say_check_uses_when_speech_started_not_when_asr_finished():
+    """翻大象 → 開始說「這是大象」→ 0.8 秒後翻獅子 → Whisper 1.5 秒後才辨識完：算大象唸對。"""
+    t, bus, sc, sp = _say_setup()
+    _flip(bus, "elephant"); t[0] = 1.0                  # 1.0 秒開始說
+    t[0] = 2.6; _flip(bus, "lion")                      # 說完 0.8 秒後翻下一張
+    t[0] = 3.3; sp.handle_text("這是大象", t=1.0)        # 辨識完才送到
+    ev = [e for e in bus.history if e.type == "say.check"]
+    assert [(e.payload["expected_name"], e.payload["result"]) for e in ev] == [("大象", "correct")]
+    assert ev[0].t == 1.0 and ev[0].payload["latency_s"] == 1.0
+    t[0] = 20; sc.tick()
+    assert _results(bus) == ["correct", "no_answer"]   # 獅子那張沒唸
+
+
+def test_segment_reports_when_speech_started():
+    t, bus, sc, sp = _say_setup()
+    silence, voice = np.zeros(8000, np.float32), tone(200, 0.6)
+    t[0] = 0.5; assert sp.segment(silence) == []        # 0–0.5 秒安靜
+    t[0] = 1.1; assert sp.segment(voice) == []          # 0.5–1.1 秒說話
+    t[0] = 2.1; out = sp.segment(np.zeros(16000, np.float32))
+    assert len(out) == 1 and abs(out[0][0] - 0.5) < 0.05
 
 
 def test_say_check_export_csv():

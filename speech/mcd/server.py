@@ -2,7 +2,7 @@
 from __future__ import annotations
 import argparse, asyncio, importlib, json, pathlib
 import numpy as np
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -25,7 +25,8 @@ def build_transcriber(cfg: dict, asr: str | None):
     if asr == "mock":
         return MockTranscriber()
     bias = "、".join(c["name"] for c in cfg["cards"]) if sc.get("bias_with_card_names") else None
-    return FasterWhisperTranscriber(sc["model_size"], sc["device"], sc["compute_type"], sc["language"], bias)
+    return FasterWhisperTranscriber(sc["model_size"], sc["device"], sc["compute_type"], sc["language"], bias,
+                                    sc.get("cpu_threads", 0))
 
 
 def create_app(cfg: dict | None = None, asr: str | None = None, transcriber=None) -> FastAPI:
@@ -68,6 +69,33 @@ def create_app(cfg: dict | None = None, asr: str | None = None, transcriber=None
                     if hasattr(p, "tick"):
                         p.tick()
         asyncio.create_task(ticker())
+
+    state = {"epoch": 0}  # 每次重設 +1，讓輪詢的程式知道歷史被清掉了
+
+    def reset_session(payload: dict | None = None):
+        bus.reset(); speech.reset()
+        state["epoch"] += 1
+        bus.emit("game", "game.start", payload or {})
+
+    # ── 給沒有 WebSocket 的程式（例如 sim_game）用的 HTTP 介面 ──
+    @app.post("/api/reset")
+    def http_reset(body: dict | None = Body(default=None)):
+        """重設並開始新的一局；body 會成為 game.start 的 payload（例如 rows、cols）。"""
+        reset_session(body)
+        return {"ok": True, "epoch": state["epoch"]}
+
+    @app.post("/api/event")
+    def http_event(body: dict = Body(...)):
+        """送一個事件進匯流排：{module, type, payload}，和 WebSocket 的 inject 相同。"""
+        ev = bus.emit(body.get("module", "ext"), body["type"], body.get("payload", {}))
+        return {"ok": True, "t": ev.t}
+
+    @app.get("/api/events")
+    def http_events(since: int = 0):
+        """輪詢：回傳第 since 筆之後的事件。epoch 變了代表重設過，要從 0 重新讀。"""
+        events = list(bus.history)
+        return {"epoch": state["epoch"], "next": len(events),
+                "now": bus.now(), "events": [e.to_dict() for e in events[since:]]}
 
     @app.get("/")
     def index():
@@ -123,8 +151,7 @@ def create_app(cfg: dict | None = None, asr: str | None = None, transcriber=None
                         e = m["event"]
                         bus.emit(e.get("module", "ext"), e["type"], e.get("payload", {}))
                     elif k == "reset":
-                        bus.reset(); speech.seg.reset(); speech._mentions.clear()
-                        bus.emit("game", "game.start", {})
+                        reset_session(m.get("payload"))
         except WebSocketDisconnect:
             pass
         finally:

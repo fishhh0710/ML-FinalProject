@@ -1,4 +1,5 @@
 from __future__ import annotations
+import os
 import numpy as np
 from typing import Protocol
 
@@ -11,11 +12,16 @@ class Transcriber(Protocol):
 
 
 class FasterWhisperTranscriber:
-    """audio: mono float32 in [-1,1] at 16 kHz. Model downloads on first use."""
+    """audio: mono float32 in [-1,1] at 16 kHz. Model downloads on first use.
 
-    def __init__(self, model_size="base", device="cpu", compute_type="int8", language="zh", bias_prompt: str | None = None):
+    cpu_threads: 0 = auto (all cores but 2, at least 4). faster-whisper's own default is 4;
+    on a 12-core laptop using 10 cut one utterance from ~1.55 s to ~1.2 s (docs/TESTING.md)."""
+
+    def __init__(self, model_size="base", device="cpu", compute_type="int8", language="zh",
+                 bias_prompt: str | None = None, cpu_threads: int = 0):
         from faster_whisper import WhisperModel
-        self.model = WhisperModel(model_size, device=device, compute_type=compute_type)
+        threads = cpu_threads or max(4, (os.cpu_count() or 4) - 2)
+        self.model = WhisperModel(model_size, device=device, compute_type=compute_type, cpu_threads=threads)
         self.language = language
         self.bias_prompt = bias_prompt
 

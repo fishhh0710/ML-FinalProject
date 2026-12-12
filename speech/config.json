@@ -1,6 +1,17 @@
 {
   "say_check": {
-    "window_s": 10.0
+    "window_s": 10.0,
+    "late_s": 4.0
+  },
+  "no_strategy": {
+    "window": 4,
+    "min_opportunities": 1,
+    "max_spoken": 0,
+    "max_pointing": 0,
+    "max_used": 0,
+    "reach_s": 2.0,
+    "cooldown_rounds": 4,
+    "prompt_text": "要不要試試看把看到的動物或水果唸出來，這樣比較好記，或是用手指指著它的位置，可以加深印象喔！"
   },
   "session": {
     "prompt_idle_seconds": 20,
@@ -17,27 +28,27 @@
     {"id": "watermelon", "name": "西瓜", "category": "fruit"},
     {"id": "banana", "name": "香蕉", "category": "fruit"},
     {"id": "pomegranate", "name": "石榴", "category": "fruit"},
-    {"id": "melon", "name": "香瓜", "category": "fruit"},
-    {"id": "orange", "name": "橘子", "category": "fruit"},
-    {"id": "berry", "name": "莓果", "category": "fruit"},
-    {"id": "kiwi", "name": "奇異果", "category": "fruit"},
+    {"id": "melon", "name": "香瓜", "category": "fruit", "aliases": ["甜瓜", "哈密瓜"]},
+    {"id": "orange", "name": "橘子", "category": "fruit", "aliases": ["柳丁", "柳橙", "桔子", "柑橘"]},
+    {"id": "berry", "name": "莓果", "category": "fruit", "aliases": ["草莓", "覆盆子", "樹莓", "藍莓"]},
+    {"id": "kiwi", "name": "奇異果", "category": "fruit", "aliases": ["獼猴桃"]},
 
     {"id": "kangaroo", "name": "袋鼠", "category": "animal"},
-    {"id": "koala", "name": "無尾熊", "category": "animal"},
+    {"id": "koala", "name": "無尾熊", "category": "animal", "aliases": ["考拉", "樹熊"]},
     {"id": "frog", "name": "青蛙", "category": "animal"},
-    {"id": "monkey", "name": "猴子", "category": "animal"},
-    {"id": "pig", "name": "豬", "category": "animal"},
+    {"id": "monkey", "name": "猴子", "category": "animal", "aliases": ["猴"]},
+    {"id": "pig", "name": "豬", "category": "animal", "aliases": ["豬豬"]},
     {"id": "elephant", "name": "大象", "category": "animal"},
     {"id": "lion", "name": "獅子", "category": "animal"},
     {"id": "zebra", "name": "斑馬", "category": "animal"},
 
-    {"id": "car", "name": "汽車", "category": "vehicle"},
-    {"id": "bus", "name": "公車", "category": "vehicle"},
-    {"id": "train", "name": "火車", "category": "vehicle"},
+    {"id": "car", "name": "汽車", "category": "vehicle", "aliases": ["車子", "小汽車", "轎車", "車車"]},
+    {"id": "bus", "name": "公車", "category": "vehicle", "aliases": ["巴士", "公共汽車", "公交車"]},
+    {"id": "train", "name": "火車", "category": "vehicle", "aliases": ["列車"]},
     {"id": "airplane", "name": "飛機", "category": "vehicle"},
-    {"id": "bicycle", "name": "腳踏車", "category": "vehicle"},
+    {"id": "bicycle", "name": "腳踏車", "category": "vehicle", "aliases": ["單車", "自行車", "鐵馬"]},
     {"id": "boat", "name": "船", "category": "vehicle"},
-    {"id": "helicopter", "name": "直升機", "category": "vehicle"}
+    {"id": "helicopter", "name": "直升機", "category": "vehicle", "aliases": ["直升飛機"]}
   ],
   "grid": {
     "rows": 2,
@@ -48,11 +59,12 @@
     "model_size": "base",
     "device": "cpu",
     "compute_type": "int8",
+    "cpu_threads": 0,
     "language": "zh",
     "bias_with_card_names": true,
     "vad": {
       "rms_threshold": 0.015,
-      "end_silence_s": 0.7,
+      "end_silence_s": 0.5,
       "min_speech_s": 0.3,
       "max_utterance_s": 8.0
     },
@@ -63,7 +75,7 @@
   },
   "modules": [
     "mcd.modules.flip_order:FlipOrderDetector",
-    "mcd.modules.prompt_trigger:PromptTrigger",
+    "mcd.modules.no_strategy_prompt:NoStrategyPrompt",
     "mcd.modules.say_check:SayCheck"
   ]
 }

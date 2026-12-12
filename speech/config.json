@@ -1,0 +1,69 @@
+{
+  "say_check": {
+    "window_s": 10.0
+  },
+  "session": {
+    "prompt_idle_seconds": 20,
+    "prompt_text": "你剛剛看到了什麼？可以大聲說出來嗎？"
+  },
+  "categories": {
+    "fruit": "水果",
+    "animal": "動物",
+    "vehicle": "交通工具"
+  },
+  "cards": [
+    {"id": "lemon", "name": "檸檬", "category": "fruit"},
+    {"id": "grape", "name": "葡萄", "category": "fruit"},
+    {"id": "watermelon", "name": "西瓜", "category": "fruit"},
+    {"id": "banana", "name": "香蕉", "category": "fruit"},
+    {"id": "pomegranate", "name": "石榴", "category": "fruit"},
+    {"id": "melon", "name": "香瓜", "category": "fruit"},
+    {"id": "orange", "name": "橘子", "category": "fruit"},
+    {"id": "berry", "name": "莓果", "category": "fruit"},
+    {"id": "kiwi", "name": "奇異果", "category": "fruit"},
+
+    {"id": "kangaroo", "name": "袋鼠", "category": "animal"},
+    {"id": "koala", "name": "無尾熊", "category": "animal"},
+    {"id": "frog", "name": "青蛙", "category": "animal"},
+    {"id": "monkey", "name": "猴子", "category": "animal"},
+    {"id": "pig", "name": "豬", "category": "animal"},
+    {"id": "elephant", "name": "大象", "category": "animal"},
+    {"id": "lion", "name": "獅子", "category": "animal"},
+    {"id": "zebra", "name": "斑馬", "category": "animal"},
+
+    {"id": "car", "name": "汽車", "category": "vehicle"},
+    {"id": "bus", "name": "公車", "category": "vehicle"},
+    {"id": "train", "name": "火車", "category": "vehicle"},
+    {"id": "airplane", "name": "飛機", "category": "vehicle"},
+    {"id": "bicycle", "name": "腳踏車", "category": "vehicle"},
+    {"id": "boat", "name": "船", "category": "vehicle"},
+    {"id": "helicopter", "name": "直升機", "category": "vehicle"}
+  ],
+  "grid": {
+    "rows": 2,
+    "cols": 4
+  },
+  "speech": {
+    "asr": "faster-whisper",
+    "model_size": "base",
+    "device": "cpu",
+    "compute_type": "int8",
+    "language": "zh",
+    "bias_with_card_names": true,
+    "vad": {
+      "rms_threshold": 0.015,
+      "end_silence_s": 0.7,
+      "min_speech_s": 0.3,
+      "max_utterance_s": 8.0
+    },
+    "match": {
+      "fuzzy_threshold": 0.8,
+      "rehearsal_window_s": 10.0
+    }
+  },
+  "modules": [
+    "mcd.modules.flip_order:FlipOrderDetector",
+    "mcd.modules.prompt_trigger:PromptTrigger",
+    "mcd.modules.say_check:SayCheck"
+  ]
+}

@@ -27,6 +27,10 @@ flowchart TD
 | `session_timeline.py` | `EventTimeline.update()` 將手腕短期關聯、指尖停留與翻牌事件寫成時間軸，也繪製除錯面板。 |
 | `memory_game.py` | `MemoryGame.update()` 用翻牌事件更新配對規則。`GamePanel` 顯示進度、回合紀錄與牌面縮圖，按狀態版本快取右側面板。 |
 
+## 語音模組（獨立，`speech/`）
+
+與上面的手部追蹤流程互不相依，也不讀寫它的 CSV。FastAPI 網頁 demo 從瀏覽器麥克風取 16 kHz 音訊，流程為 VAD 切句、faster-whisper 轉文字、`matcher.py` 比對卡名、`judge.py` 判斷肯定或否定，結果以 `{t, module, type, payload}` 事件透過 WebSocket 送出。時間 `t` 是語音伺服器自己的單調時鐘，與 `hand_tracking.py` 的 `time_s` 不同源。要合併兩邊需離線對時，見 [TODO](TODO.md)。細節見 [speech/README](../speech/README.md)。
+
 ## 核心演算法
 
 1. **牌框。** OpenCV ArUco 以預定義 `DICT_APRILTAG_36h11` 解碼，保留標記角點方向。每張牌的參考角點和兩個 Tag ID 定義於 `CARDS`。兩個標記用 homography 聯合擬合，重投影門檻為 `max(2 px, 0.15 × 標記邊長中位數)`。單一標記用四點透視估算。重複 ID 會排除該牌的姿態，無效或非凸四邊形也會捨棄。

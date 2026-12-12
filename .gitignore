@@ -13,3 +13,4 @@ test-output/
 benchmark/models/*
 !/benchmark/models/svm.joblib
 /training/output/
+.pytest_cache/

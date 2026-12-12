@@ -1,0 +1,11 @@
+# 語音模組專用，與根目錄 requirements.txt（手部追蹤）分開，請用獨立虛擬環境。
+# 開發在 Python 3.12 跑通；Windows x64 / Python 3.14 的安裝檔（wheel）已用 pip --dry-run 確認存在，
+# 尚未在實際 Windows 環境安裝驗證。
+fastapi
+uvicorn[standard]
+numpy
+pypinyin
+faster-whisper
+# tests only:
+pytest
+httpx

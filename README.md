@@ -16,3 +16,5 @@ python -u hand_tracking.py --camera 0 --backend dshow --auto-board --csv pointin
 安裝或相機有問題看 [SETUP](docs/SETUP.md)，要接手開發看 [AGENTS](AGENTS.md) 和 [TODO](docs/TODO.md)。
 
 沒有相機時，可以用電腦版翻牌模擬蒐集情境資料，見 [sim_game](sim_game/README.md)；把紀錄轉成訓練資料表見 [training](training/README.md)。
+
+語音辨識（孩子有沒有唸出卡名、肯定或否定）是獨立模組，用自己的虛擬環境，見 [speech](speech/README.md)。

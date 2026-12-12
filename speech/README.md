@@ -38,12 +38,21 @@ python -m pytest tests               # 測試（與根目錄的 unittest 分開�
 2. 在 `config.json` 的 `modules` 加一行 `"你的套件.檔案:類別名"`。
 3. 不想動 repo：從別的程式連 WebSocket `/ws` 送
    `{"type":"inject","event":{"module":"hand","type":"strategy","payload":{...}}}`。
-`flip_order.py`、`prompt_trigger.py` 是可直接替換的簡單版本。
+`flip_order.py`、`prompt_trigger.py` 是可直接替換的簡單版本（`prompt_trigger.py` 已由下方情境④模組取代，`config.json` 不再載入）。
+4. 沒有 WebSocket 的程式（例如 `sim_game`）用 HTTP：`POST /api/reset`、`POST /api/event`、`GET /api/events?since=N`，格式見 [DATA_FORMAT](../docs/DATA_FORMAT.md)。
+
+## 情境④ 全程未使用策略（`mcd/no_strategy.py`、`mcd/modules/no_strategy_prompt.py`）
+每 4 回合一個視窗（一回合 = 依序兩次 `game.flip`），範圍從視窗第一張翻開到下一回合第一張翻開。視窗內：
+沒唸牌名（`speech.label` 0 次）、沒指認（`strategy` = `finger_pointing` 0 次；payload 要帶 `slot_id`，停在一張牌上之後 `reach_s`＝2 秒內就翻開那張的不算，那是伸手翻牌）、第一張的配對牌翻過卻一次都沒翻它（至少 1 次機會），三個都成立就標記。
+沒有任何機會時是資料不足、不判斷。標記時送 `prompt`，之後 `cooldown_rounds`（預設 4）回合內不再提示。
+參數和提示詞在 `config.json` 的 `no_strategy`。每個視窗另送一筆 `scenario.window` 方便記錄。
+`no_strategy.py` 只用標準函式庫，`python speech/mcd/no_strategy.py <一局的資料夾>` 可離線重播 `sim_game` 存的一局（要有 `speech.csv`）。
+- 限制：網頁沒開收音時，孩子說話也聽不到，會被當成沒唸。提示目前只在 `sim_game` 的視窗顯示；網頁的提示框在隱藏的區塊裡。
 
 ## 卡牌與比對（`config.json` 的 `cards`、`mcd/speech/matcher.py`）
 共 24 種牌（與 ML-FinalProject `sim_game/assets/cards/cards.json` 的 `kind` 一致，`id` = kind）：
 水果 9（檸檬 葡萄 西瓜 香蕉 石榴 香瓜 橘子 莓果 奇異果）、動物 8（袋鼠 無尾熊 青蛙 猴子 豬 大象 獅子 斑馬）、
-交通工具 7（汽車 公車 火車 飛機 腳踏車 船 直升機）。目前只用正式名稱，不收口語別名（`aliases` 欄位仍可加，比對到別名會回報正式名稱）。網頁牌桌可選類別，每局從所選類別隨機抽 `rows×cols÷2` 種。
+交通工具 7（汽車 公車 火車 飛機 腳踏車 船 直升機）。除了正式名稱，也收小孩常說的口語別名（`aliases`，比對到別名會回報正式名稱）：例如「車子」「車車」→汽車、「巴士」→公車、「單車」「鐵馬」→腳踏車、「柳丁」→橘子、「草莓」→莓果、「哈密瓜」→香瓜、「考拉」→無尾熊。「橙子」和「車子」拼音太像（0.88），沒有收。網頁牌桌可選類別，每局從所選類別隨機抽 `rows×cols÷2` 種。
 - 2 字以上卡名：無聲調拼音比對。完全同音（含簡繁）算 1.0；否則逐音節計分，平均 ≥ `fuzzy_threshold` 且每個音節 ≥ 0.75 才算（例：獅紙→獅子）。
   逐音節計分是因為擴到 24 種後，整串字母比對會讓「不是」(bushi) 命中「巴士」、「天氣很」命中「汽車」。
 - 單字卡名（豬、船）：只做字面比對，不比拼音，否則「主要」「穿」會被當成豬、船。Whisper 常輸出簡體，所以「豬」另收「猪」（`matcher.py` 的 `SIMPLIFIED_SINGLE`）。
@@ -64,7 +73,7 @@ python -m pytest tests               # 測試（與根目錄的 unittest 分開�
 CSV/JSON 只有按 UI 下載按鈕或開 `/api/export.csv`、`/api/export.json` 才會產生，不會自動寫檔。
 
 ## 測試狀態（誠實版）
-- `pytest tests`：25 項通過（24 種卡名、簡繁/同音、肯定否定句表、兩兩卡名不混淆、VAD、語音→策略、prompt、順序偵測、唸對檢查、WebSocket 端到端，ASR 用 mock）。
+- `pytest tests`：36 項通過（2026-12-13 加了語音時間的 2 項）（含 `test_no_strategy.py` 9 項：情境④判斷、提示冷卻、HTTP 介面）。原本的 25 項（24 種卡名、簡繁/同音、肯定否定句表、兩兩卡名不混淆、VAD、語音→策略、prompt、順序偵測、唸對檢查、WebSocket 端到端，ASR 用 mock）。
 
 ## 唸牌測驗（唸對檢查）
 
@@ -79,7 +88,9 @@ CSV/JSON 只有按 UI 下載按鈕或開 `/api/export.csv`、`/api/export.json` 
 | `unrecognized` | 有說話但找不到任何牌名（例如 Whisper 把斑馬聽成白馬） |
 | `no_answer` | 整個視窗都沒開口 |
 
-否定句（「這不是大象」）和翻牌前說的話不算。時間是辨識完成的時間，比開口晚「句子長度＋辨識時間」。下載「唸牌 CSV」得到 `say_check.csv`。
+否定句（「這不是大象」）和翻牌前說的話不算。
+
+**時間**：語音事件的時間是**開始說話**的時間（`SpeechModule.segment` 從切句的起點樣本換算），不是 Whisper 辨識完的時間（晚 1–2 秒，電腦忙時更久）。牌名拿去比對**開始說話時正翻著的那張牌**；下一張翻開後，上一張還會再等 `say_check.late_s`（4 秒）收晚到的辨識結果，才記成 no_answer / unrecognized。`latency_s` = 翻牌到開始說話。以前用辨識完的時間，說完不到約 1.5 秒就翻下一張時，會把上一張的牌名拿去比下一張（記成 wrong），上一張記成 no_answer。下載「唸牌 CSV」得到 `say_check.csv`。
 
 - 尚未做：和實體牌的 `timeline.csv` 對時。「唸對」的視窗長度與「唸成別張算不算錯」目前是預設值，尚未經研究設計確認。
 - **未驗證**：真實 Whisper 辨識（開發環境抓不到模型）、網頁在真實瀏覽器的表現與麥克風擷取（只檢查了 JS 語法）。

@@ -45,7 +45,7 @@
 
 翻開的 `evidence` 為 `both_tags` 或 `single_tag`，蓋回為 `white_back`。
 
-**時間軸 CSV（`--timeline`）**：需要格位模式，預設 `<點位前綴>_timeline.csv`。欄位依序為 `frame,time_s,event,slot_id,card_id,hand_track_id,handedness,point_started_s,point_last_seen_s,duration_s,evidence`。翻牌事件與上表相同，手部欄留空。停留事件為 `point_start` 和 `point_end`，以場次內 `hand_track_id` 關聯。`point_started_s` 是第一次觀測到同格，`point_last_seen_s` 是最後一次，`duration_s` 是兩者差值。停留證據包括 `dwell_threshold`、`hand_lost`、`slot_lost`、`slot_changed`、`session_end`，牌號可空白。
+**時間軸 CSV（`--timeline`）**：需要格位模式，預設 `<點位前綴>_timeline.csv`。欄位依序為 `frame,time_s,event,slot_id,card_id,hand_track_id,handedness,point_started_s,point_last_seen_s,duration_s,evidence`。翻牌事件與上表相同，手部欄留空。停留事件為 `point_start` 和 `point_end`，以場次內 `hand_track_id` 關聯。`point_started_s` 是第一次觀測到同格，`point_last_seen_s` 是最後一次，`duration_s` 是兩者差值。停留證據包括 `dwell_threshold`、`hand_lost`、`slot_lost`、`slot_changed`、`session_end`，牌號可空白。即時提示事件為 `prompt_fast`、`prompt_jumpy`、`prompt_repeat`、`prompt_no_strategy`，格位與牌號空白，`evidence` 為 `score=<分數>;<原因>`（見 [LIVE_PROMPTS](LIVE_PROMPTS.md)）；離線轉換會忽略這些列。`--speech` 時語音事件另存 `speech.csv`，格式同下方模擬遊戲的 `speech.csv`。
 
 **Tag 偵測 JSON**：`CardLocator.locate()` 及靜態圖 CLI 輸出 `tag_family`、`frame_size_px`、`detected_marker_ids`、`duplicate_marker_ids`、`tags`、`cards`。每個 `tag` 有 `tag_id,corners_px`，角點按解碼方向排列。每個 `card` 有 `card_id,fruit,marker_ids,visible_marker_ids,pose_source,center_px,corners_px,angle_deg`。牌的四角順序來自參考牌面 TL、TR、BR、BL。角度是投影上緣方向，單位度。
 
@@ -57,17 +57,19 @@
 
 - `strategies.csv`：欄位 `t,module,strategy,confidence,evidence`。`t` 是語音伺服器啟動或按「開始／重設」後的秒數，**與 `time_s` 不同源**，合併兩邊要先離線對時。
 - `session.json`：完整事件陣列，每筆 `{t, module, type, payload}`。`speech.label` 的 payload 有 `label`（例如 `大象`、`非斑馬`）、`card_id`（牌種類，如 `elephant`，**沒有** `_1`、`_2` 尾碼）、`negated`、`question`、`rhetorical`、`heard`、`score`、`text`。
+- 模擬遊戲接語音時用 HTTP：`POST /api/reset`（body 成為 `game.start` 的 payload）、`POST /api/event`（`{module,type,payload}`）、`GET /api/events?since=N`（回傳 `epoch`、`next`、`events`；`epoch` 變了代表伺服器被重設）。情境④模組每個視窗送 `scenario.window`（`detector,window_id,end_round,start_t,end_t,spoken,pointing,opportunities,used,score,flag,reason`），標記時送 `prompt`（`text,scenario,reason`）。
 - `say_check.csv`（`/api/export_say.csv`）：網頁 demo 的唸牌測驗結果，欄位 `t,flip_t,expected_card_id,result,heard_card_id,heard_name,heard_text,latency_s`。`result` 為 `correct`、`wrong`、`unrecognized`、`no_answer`；`t` 與 `flip_t` 同樣是語音伺服器時間，`t` 是辨識完成時間。`session.json` 內是 `say.check` 事件。只有網頁 demo 的 `game.flip` 會觸發，實體牌的 `timeline.csv` 尚未接上。
 
 ## 模擬遊戲與訓練資料表
 
-**模擬情境紀錄**：`sim_game/app.py` 的「模擬情境」模式，每局存成 `data/sim/<情境>/<玩家>_<日期-時間>/`。情境資料夾為 `normal`、`fast`、`jumpy`、`repeat`。
+**模擬情境紀錄**：`sim_game/app.py` 的「模擬情境」模式，每局存成 `data/sim/<情境>/<玩家>_<日期-時間>/`。情境資料夾為 `normal`、`fast`、`jumpy`、`repeat`、`no_strategy`（情境④，要接語音）。
 
 | 檔案 | 內容 |
 |---|---|
 | `timeline.csv` | 欄位與上方時間軸 CSV 相同。`frame` 由 `time_s × 30` 換算，翻開的 `evidence` 一律 `both_tags`；滑鼠停在牌上 ≥ 0.4 秒記為 `point_start`／`point_end`，`hand_track_id` 固定 1 |
 | `labels.csv` | `round_id,label`，模擬時整局都是選定的情境 |
-| `meta.json` | `player`、`scenario`、`deck`、`seed`、`rows`、`cols`、`layout`（格位 → 牌號）、`turns`、`pairs_found`、`finished`、`duration_s`、`created`、`source` |
+| `meta.json` | `player`、`scenario`、`deck`、`seed`、`rows`、`cols`、`layout`（格位 → 牌號）、`turns`、`pairs_found`、`finished`、`duration_s`、`created`、`source`、`speech_logged` |
+| `speech.csv` | 有接語音才有。欄位 `time_s,server_t,module,type,label,card_id,text,payload`：語音伺服器回傳的事件（`speech.transcript`、`speech.label`、`strategy`、`say.check`、`scenario.window`、`prompt`），不含遊戲自己送出的翻牌與指認。`time_s` 已換算成和 `timeline.csv` 同一個時間軸（開局重設伺服器時對齊，誤差約一次本機 HTTP 往返）；`server_t` 是語音伺服器原本的時間；`payload` 是完整 JSON。沒有這個檔代表沒錄語音，不能當成沒說話 |
 
 格位同樣由上到下、由左到右編為 `S01` 起。模擬牌組除了上表四種水果，還有動物、交通工具等，牌號格式相同（例如 `koala_1`）。
 
@@ -76,8 +78,8 @@
 | 檔案 | 一列 |
 |---|---|
 | `flip_events.csv` | 一次翻牌觀測，保留原始欄位，加 `session_id`、`event_id`、`first_observed_s`、`confirmed_s` |
-| `round_summary.csv` | 一個回合，含情境①停頓、情境②已揭露資訊、情境③重複翻格的欄位 |
-| `behavior_windows.csv` | 連續 4 個有效回合，含情境②③的視窗統計 |
+| `round_summary.csv` | 一個回合，含情境①停頓、情境②已揭露資訊、情境③重複翻格、情境④唸牌次數的欄位 |
+| `behavior_windows.csv` | 連續 4 個有效回合，含情境②③的視窗統計與情境④的唸牌、指認次數 |
 
 實拍資料可在同一資料夾加 `round_annotations.csv`（`round_id,second_flip_start_s,first_face_visible_s,pause_label`）提供人工標註的翻面起點。
 

@@ -139,7 +139,15 @@ def session_items(records, detector, threshold):
     return items
 
 
-def evaluate(preds, windows, splits, split="test", deck="all", session_threshold=0.5):
+def population_of(info, separate_scripted):
+    """--separate-scripted：source 含 scripted 的局（腳本產生）另成 scripted 組。"""
+    if separate_scripted and "scripted" in info.get("source", ""):
+        return "scripted"
+    return info["population"]
+
+
+def evaluate(preds, windows, splits, split="test", deck="all", session_threshold=0.5,
+             separate_scripted=False):
     selected, unknown_sessions = select_windows(windows, splits, split, deck)
     unknown_preds = sorted({k[2:] for k in preds if k[2:] not in windows})
     if unknown_preds:
@@ -153,12 +161,15 @@ def evaluate(preds, windows, splits, split="test", deck="all", session_threshold
             p = preds.get((detector, method, session, window_id))
             records.append({"session_id": session, "window_id": window_id, "label": label,
                             "scenario": info["scenario"], "player": info["player"],
-                            "population": info["population"], "missing": p is None,
+                            "population": population_of(info, separate_scripted),
+                            "missing": p is None,
                             "flag": p["flag"] if p else None, "score": p["score"] if p else None})
         groups = defaultdict(list)
-        for r in records:  # 真人和腳本分開報，不合併
+        for r in records:  # 真人和腳本分開報；分開時另加 all 組（全部合計）
             groups[r["population"]].append(r)
             groups[f"{r['population']}/{r['player']}"].append(r)
+            if separate_scripted:
+                groups["all"].append(r)
 
         for group, rs in sorted(groups.items()):
             scored = [r for r in rs if r["label"] in (detector, NEGATIVE)]
@@ -205,12 +216,12 @@ def write_table(path, columns, rows):
 def print_summary(result):
     def fmt(v):
         return "   -  " if v is None else f"{v:6.3f}"
-    print(f"{'level':8}{'group':10}{'detector':9}{'method':16}"
+    print(f"{'level':8}{'group':10}{'detector':9}{'method':30}"
           f"{'n+/n-':>9}{'cover':>7}{'P':>7}{'R':>7}{'F1':>7}{'AP':>7}")
     for m in result["metrics"]:
         if "/" in m["group"]:  # 逐玩家的結果只寫進 metrics.csv
             continue
-        print(f"{m['level']:8}{m['group']:10}{m['detector']:9}{m['method']:16}"
+        print(f"{m['level']:8}{m['group']:10}{m['detector']:9}{m['method']:30}"
               f"{str(m['n_pos']) + '/' + str(m['n_neg']):>9}{fmt(m['coverage'])} "
               f"{fmt(m['precision'])} {fmt(m['recall'])} {fmt(m['f1'])} {fmt(m['ap'])}")
 
@@ -225,6 +236,8 @@ def main():
     ap.add_argument("--deck", default="all", help="只評估這個牌組，例如 random16；all = 全部")
     ap.add_argument("--session-threshold", type=float, default=0.5,
                     help="一局被標記視窗的比例 ≥ 這個值，就算這局有該情境")
+    ap.add_argument("--separate-scripted", action="store_true",
+                    help="腳本產生的局（source 含 scripted）另列 scripted 組，並加 all 組")
     ap.add_argument("-o", "--out", type=Path, default=Path("benchmark/output"))
     args = ap.parse_args()
 
@@ -237,7 +250,8 @@ def main():
     splits = {r["session_id"]: r for r in read_csv(args.splits)}
     windows = load_windows(read_csv(args.windows))
     try:
-        result = evaluate(preds, windows, splits, args.split, args.deck, args.session_threshold)
+        result = evaluate(preds, windows, splits, args.split, args.deck, args.session_threshold,
+                          args.separate_scripted)
     except ValueError as e:
         raise SystemExit(str(e))
     if not result["n_selected"]:

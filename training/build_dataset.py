@@ -9,6 +9,8 @@
   labels.csv              可選：round_id,label（模擬情境自動產生；實拍可人工標）
   meta.json               可選：player、rows、cols、source
   round_annotations.csv   可選，實拍用：round_id,second_flip_start_s,first_face_visible_s,pause_label
+  speech.csv              可選，接語音時才有：type = speech.label 的列是唸出的牌名
+                          （沒有這個檔 = 沒錄語音，唸牌欄位留空，不是 0）
 
 用法（在專案根目錄）：
   python training/build_dataset.py data/sim -o training/output
@@ -37,6 +39,8 @@ ROUND_COLUMNS = [
     "first_slot_prev_flips", "second_slot_prev_flips", "repeats_prev_round",
     # 指認策略
     "point_count", "point_dwell_s", "pointed_second_before_flip",
+    # 情境④ 唸牌：這回合第一張翻開 → 下一回合第一張翻開之間唸出牌名的次數
+    "spoken_names",
     # 進度
     "pairs_before", "unseen_before",
     # 標籤
@@ -47,6 +51,8 @@ WINDOW_COLUMNS = [
     "known_opportunities", "used_known", "skipped_known", "repeated_known_misses",
     "new_card_flips", "matches", "rule_flag",
     "distinct_slots", "max_slot_repeat", "flip_spread", "unseen_available",
+    # 情境④：視窗第一張翻開 → 下一回合第一張翻開之間
+    "speech_logged", "spoken_names", "pointing",
     "window_label", "label_source",
 ]
 POINT_BEFORE_FLIP_S = 1.0
@@ -107,6 +113,13 @@ def read_timeline(path):
     return flips, points
 
 
+def read_speech(path):
+    """speech.csv → 唸出牌名的時間；沒有檔案回傳 None（沒錄語音）。"""
+    if not path.exists():
+        return None
+    return [float(r["time_s"]) for r in read_csv(path) if r["type"] == "speech.label"]
+
+
 def replay_rounds(flips):
     """回合規則同 memory_game.py；額外記下讓回合不可信的狀況。"""
     rounds, matched, awaiting, current = [], set(), set(), None
@@ -142,13 +155,14 @@ def replay_rounds(flips):
 
 
 # ── 一局 → 回合表 ──
-def summarize_rounds(session_id, meta, rounds, points, labels, annotations):
+def summarize_rounds(session_id, meta, rounds, points, labels, annotations, spoken=None):
     n_cards = meta.get("rows", 2) * meta.get("cols", 4)
     simulated = str(meta.get("source", "")).startswith("sim_game")
     revealed, matched, rows = {}, set(), []
     flip_counts, prev_slots = Counter(), set()  # 情境③：各格被翻過幾次、上一回合翻的格
     prev_end = float("-inf")  # 上一回合結束；之後的指尖停留算這一回合（含翻第一張前）
-    for r in rounds:
+    starts = [r.first.time_s for r in rounds[1:]] + [float("inf")]
+    for r, span_end in zip(rounds, starts):
         a, b = r.first, r.second
         problems = list(r.problems)
         if not a.card or not b.card:
@@ -209,6 +223,9 @@ def summarize_rounds(session_id, meta, rounds, points, labels, annotations):
             "pointed_second_before_flip": int(any(
                 p[1] == b.slot and b.time_s - POINT_BEFORE_FLIP_S <= p[0] <= b.time_s
                 for p in points)),
+            "spoken_names": None if spoken is None else
+            sum(a.time_s <= t < span_end for t in spoken),
+            "_span_end": span_end,  # 不輸出：視窗算指認次數用
             "pairs_before": pairs_before, "unseen_before": unseen_before,
             "scenario": scenario, "pause_label": pause_label,
             "label_source": "manual" if note else ("sim_scenario" if scenario else ""),
@@ -226,8 +243,18 @@ def flip_spread(slots, rows, cols):
     return sum(dists) / len(dists) / farthest if dists else 0.0
 
 
-def build_windows(round_rows, size, min_opportunities, min_skips, min_repeats):
+REACH_S = 2.0  # 同 speech/config.json 的 no_strategy.reach_s
+
+
+def reaching(t, slot, flips, reach_s=REACH_S):
+    """t 秒開始指著 slot、reach_s 秒內就翻開它 = 伸手翻牌，不算指認（同 speech/mcd/no_strategy.py）。"""
+    return bool(slot) and any(s == slot and t <= ft <= t + reach_s for s, ft in flips)
+
+
+def build_windows(round_rows, size, min_opportunities, min_skips, min_repeats, points=()):
     valid = [r for r in round_rows if r["round_valid"]]
+    flips = [(r["first_slot_id"], r["first_confirmed_s"]) for r in round_rows] + \
+            [(r["second_slot_id"], r["second_confirmed_s"]) for r in round_rows]
     windows = []
     for end in range(size, len(valid) + 1):
         win = valid[end - size:end]
@@ -244,6 +271,8 @@ def build_windows(round_rows, size, min_opportunities, min_skips, min_repeats):
         scenarios = {r["scenario"] for r in win}
         slots = [s for r in win for s in (r["first_slot_id"], r["second_slot_id"])]
         last = win[-1]
+        start_t, end_t = win[0]["first_confirmed_s"], win[-1]["_span_end"]
+        logged = win[0]["spoken_names"] is not None
         windows.append({
             "session_id": win[0]["session_id"], "player": win[0]["player"],
             "window_id": len(windows) + 1, "start_round_id": win[0]["round_id"],
@@ -256,6 +285,10 @@ def build_windows(round_rows, size, min_opportunities, min_skips, min_repeats):
             "max_slot_repeat": max(Counter(slots).values()),
             "flip_spread": flip_spread(slots, last["board_rows"], last["board_cols"]),
             "unseen_available": last["unseen_before"] - last["first_is_new"] - last["second_is_new"],
+            "speech_logged": int(logged),
+            "spoken_names": sum(r["spoken_names"] for r in win) if logged else None,
+            "pointing": sum(start_t <= p[0] < end_t and not reaching(p[0], p[1], flips)
+                            for p in points),
             "window_label": scenarios.pop() if len(scenarios) == 1 else "mixed",
             "label_source": win[-1]["label_source"],
         })
@@ -270,7 +303,8 @@ def load_session(folder, args):
     flips, points = read_timeline(folder / "timeline.csv")
     labels = {int(r["round_id"]): r["label"] for r in read_csv(folder / "labels.csv")}
     annotations = {int(r["round_id"]): r for r in read_csv(folder / "round_annotations.csv")}
-    rounds = summarize_rounds(session_id, meta, replay_rounds(flips), points, labels, annotations)
+    rounds = summarize_rounds(session_id, meta, replay_rounds(flips), points, labels, annotations,
+                              read_speech(folder / "speech.csv"))
     flip_rows = [{"session_id": session_id, "event_id": f.event_id, "frame": f.frame,
                   "time_s": f.time_s, "confirmed_s": f.time_s,
                   "first_observed_s": f.time_s if meta.get("source", "").startswith("sim_game")
@@ -278,7 +312,7 @@ def load_session(folder, args):
                   "event": f.event, "slot_id": f.slot, "card_id": f.card, "evidence": f.evidence}
                  for f in flips]
     windows = build_windows(rounds, args.window, args.min_opportunities,
-                            args.min_skips, args.min_repeats)
+                            args.min_skips, args.min_repeats, points)
     return flip_rows, rounds, windows
 
 

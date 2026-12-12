@@ -2,6 +2,9 @@
 
 Video:  python hand_tracking.py session.mp4 --csv pointing.csv --show
 Camera: python hand_tracking.py --camera 0 --backend dshow --csv pointing.csv
+Live prompts (scenarios 1-3) run whenever board tracking is on; --no-prompts turns them off.
+Speech + scenario 4: add --speech (camera only). The microphone and Whisper run inside this
+        program; --speech-url uses a separately started speech server instead. See docs/LIVE_PROMPTS.md.
 
 CSV coordinates are pixels from the image's upper-left corner.
 """
@@ -31,7 +34,8 @@ from board_tracker import (
     detect_tag_board,
     detect_white_board,
 )
-from repeat_detector import DEFAULT_MODEL_PATH, RepeatDetector
+from live_session import LiveSession, TimelineTap, speech_csv_path
+from repeat_detector import DEFAULT_MODEL_PATH
 from session_timeline import EventTimeline, HandSample
 
 
@@ -418,7 +422,7 @@ def draw_overlay(frame, overlay, connections):
 
 def process_one_frame(
     frame, frame_idx, ts_ms, mp_module, landmarker, locator, tag_executor,
-    tracker, game, repeat_detector, timeline, timeline_file, flip_writer, flip_file,
+    tracker, game, live, timeline, timeline_file, flip_writer, flip_file,
     cw, trails, trail_maxlen, connections, state_lock,
 ):
     """Run parallel hand + AprilTag detection, update trackers/CSVs, return overlay."""
@@ -439,21 +443,6 @@ def process_one_frame(
         with state_lock:
             if game is not None:
                 game.update(events, ts_ms, frame, card_result["cards"])
-            if repeat_detector is not None and events:
-                for alert in repeat_detector.update_from_events(events, ts_ms):
-                    if game is not None:
-                        game.set_prompt(alert.prompt, alert.reason)
-                    if timeline is not None:
-                        timeline.emit(
-                            frame_idx, ts_ms, "prompt_repeat", "", "",
-                            f"score={alert.score:.3f};{alert.reason}"
-                        )
-                        timeline_file.flush()
-                    print(
-                        f"[Scenario 3 Prompt] t={ts_ms / 1000:.2f}s round={alert.round_id} "
-                        f"score={alert.score:.3f} ({alert.reason}): {alert.prompt}",
-                        flush=True,
-                    )
         for event in events:
             flip_writer.writerow([frame_idx, f"{ts_ms / 1000:.3f}", *event])
         if events:
@@ -509,7 +498,10 @@ def process_one_frame(
     if timeline:
         with state_lock:
             previous_count = timeline.event_count
+            # 每一列也經 TimelineTap 交給 live（即時提示、語音）
             timeline.update(frame_idx, ts_ms, hand_samples, events)
+            if live is not None:
+                live.poll(frame_idx)
             if timeline.event_count != previous_count:
                 timeline_file.flush()
 
@@ -533,6 +525,8 @@ def process_one_frame(
     status_hud = f"frame {frame_idx}  hands {len(result.hand_landmarks)}  cards {len(card_result['cards'])}"
     if isinstance(tracker, CardTagBoardTracker):
         status_hud += f"  tracked {len(tracker.slots)}/{tracker.slot_count}"
+    if live is not None and live.speech_status:
+        status_hud += f"  {live.speech_status}"
 
     return {
         "card_result": card_result,
@@ -568,7 +562,14 @@ def main():
     ap.add_argument("--deck", type=Path, default=None, help="Optional extra deck JSON (defaults to decks/deck16_mixed.json)")
     ap.add_argument("--tag-scale", type=float, default=1.0, help="Upscale factor for small AprilTags during tracking (>= 1.0)")
     ap.add_argument("--repeat-model", type=Path, default=DEFAULT_MODEL_PATH, help="Scenario 3 repeat detector model")
-    ap.add_argument("--no-repeat-prompt", action="store_true", help="Disable Scenario 3 repeat prompt")
+    ap.add_argument("--no-prompts", "--no-repeat-prompt", dest="no_prompts", action="store_true",
+                    help="Disable live prompts for scenarios 1-4")
+    ap.add_argument("--speech", action="store_true",
+                    help="Listen to the microphone (camera only): spoken card names and the "
+                         "scenario 4 prompt, saves speech.csv")
+    ap.add_argument("--speech-url", default=None,
+                    help="Use a separately started speech server (e.g. http://127.0.0.1:8000) "
+                         "instead of the built-in microphone + Whisper")
     ap.add_argument("--flips", type=Path, help="Flip event CSV path (requires board tracking)")
     ap.add_argument("--timeline", type=Path, help="Combined pointing and flip CSV path")
     ap.add_argument("--dwell-ms", type=int, default=400, help="Minimum fingertip dwell to log a point")
@@ -586,6 +587,10 @@ def main():
         ap.error("--dwell-ms must be positive.")
     if args.tag_scale < 1.0:
         ap.error("--tag-scale must be >= 1.0.")
+    if args.speech and not live:
+        ap.error("--speech requires --camera (recorded video has no live audio).")
+    if args.speech and not (args.board or args.auto_board or args.tag_board):
+        ap.error("--speech requires --auto-board, --tag-board, or --board.")
     if args.board and not args.board.is_file():
         ap.error(f"Board file not found: {args.board}. Use --auto-board to start without a board file.")
 
@@ -677,16 +682,19 @@ def main():
                 tracker = BoardTracker(json.loads(args.board.read_text(encoding="utf-8")), frame)
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 ap.error(f"Cannot use board calibration: {exc}")
-        repeat_detector = None
+        live_session = None
         if tracker is not None:
             header += ["slot_id", "slot_observation", "slot_last_seen_card_id"]
             flip_file = stack.enter_context(flips_path.open("w", newline="", encoding="utf-8"))
             flip_writer = csv.writer(flip_file)
             flip_writer.writerow(EVENT_COLUMNS)
-            if not args.no_repeat_prompt:
+            if not args.no_prompts or args.speech:
                 b_rows, b_cols = infer_board_dims(tracker, args.rows, args.cols)
-                repeat_detector = RepeatDetector(
-                    rows=b_rows, cols=b_cols, model_path=args.repeat_model
+                live_session = LiveSession(
+                    b_rows, b_cols, prompts=not args.no_prompts,
+                    speech=args.speech, speech_url=args.speech_url,
+                    repeat_model=args.repeat_model,
+                    log=lambda text: print(text, flush=True),
                 )
         show = live or args.show
         window = PreviewWindow("Hand and card tracking")
@@ -705,6 +713,8 @@ def main():
                 else:
                     game = MemoryGame(slot_total)
                     game_panel = GamePanel(game)
+                    if live_session is not None:
+                        live_session.on_prompt = lambda p: game.set_prompt(p.text, p.reason)
         fps = cap.fps if live else cap.get(cv2.CAP_PROP_FPS)
         if not math.isfinite(fps) or fps <= 0:
             fps = 30.0
@@ -726,9 +736,24 @@ def main():
         timeline = None
         if tracker is not None:
             timeline_file = stack.enter_context(timeline_path.open("w", newline="", encoding="utf-8"))
-            timeline = EventTimeline(csv.writer(timeline_file), (w, h), dwell_ms=args.dwell_ms)
+            timeline_writer = csv.writer(timeline_file)
+            if live_session is not None:
+                timeline_writer = TimelineTap(timeline_writer, live_session.on_row)
+            timeline = EventTimeline(timeline_writer, (w, h), dwell_ms=args.dwell_ms)
             stack.callback(lambda: timeline.finish(last_frame_idx, max(0, last_ts_ms)))
         start_ns = time.monotonic_ns()
+        speech_path = None
+        if live_session is not None:
+            live_session.emit = lambda frame_no, ms, event, evidence: timeline.emit(
+                frame_no, ms, event, "", "", evidence)
+            live_session.start_speech(lambda: (time.monotonic_ns() - start_ns) / 1e9)
+
+            def close_live():  # 在 timeline 寫完、檔案關閉前跑（ExitStack 後進先出）
+                nonlocal speech_path
+                with state_lock:
+                    speech_path = live_session.close(speech_csv_path(timeline_path))
+
+            stack.callback(close_live)
         state_lock = Lock()
         with ThreadPoolExecutor(max_workers=1) as tag_executor:
             if live:
@@ -748,7 +773,7 @@ def main():
                             last_frame_idx = frame_idx
                             overlay = process_one_frame(
                                 cur_frame, frame_idx, ts_ms, mp, landmarker, locator, tag_executor,
-                                tracker, game, repeat_detector, timeline,
+                                tracker, game, live_session, timeline,
                                 timeline_file if timeline else None,
                                 flip_writer, flip_file, cw, trails, args.trail, connections,
                                 state_lock,
@@ -817,7 +842,7 @@ def main():
                     last_frame_idx = frame_idx
                     overlay = process_one_frame(
                         frame, frame_idx, ts_ms, mp, landmarker, locator, tag_executor,
-                        tracker, game, repeat_detector, timeline,
+                        tracker, game, live_session, timeline,
                         timeline_file if timeline else None,
                         flip_writer, flip_file, cw, trails, args.trail, connections,
                         state_lock,
@@ -852,6 +877,8 @@ def main():
         print(f"Flip events: {flips_path}")
     if timeline_path:
         print(f"Session timeline: {timeline_path}")
+    if speech_path:
+        print(f"Speech events: {speech_path}")
     if out_path:
         print(f"Video: {out_path}")
 

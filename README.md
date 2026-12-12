@@ -1,5 +1,7 @@
 # 實體卡牌記憶遊戲
 
+**整合版（模擬／實體、即時提示、內建語音）怎麼開、怎麼運作，看 [INTEGRATED_GAME](docs/INTEGRATED_GAME.md)。**
+
 把八張卡排成兩排，用相機看你指哪裡、翻哪張。畫面會即時顯示這回合翻到的兩張牌和配對結果，指尖停留與翻牌也會存成 CSV，方便回看。
 
 ## 怎麼跑
@@ -52,3 +54,5 @@ python -m unittest discover -s tests -v
 沒有相機時，可以用電腦版翻牌模擬蒐集情境資料，見 [sim_game](sim_game/README.md)；把紀錄轉成訓練資料表見 [training](training/README.md)。
 
 語音辨識（孩子有沒有唸出卡名、肯定或否定）是獨立模組，用自己的虛擬環境，見 [speech](speech/README.md)。
+
+遊戲中即時提示（情境①②③ 本機判斷、情境④ 由內建語音判斷），以及實體版 `--speech` 開麥克風，見 [LIVE_PROMPTS](docs/LIVE_PROMPTS.md)。

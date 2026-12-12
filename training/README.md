@@ -82,8 +82,9 @@ python training/build_dataset.py data/sim -o training/output
 |---|---|
 | `point_count`、`point_dwell_s` | 這回合（上一回合結束後到這回合結束）手指停留的次數和總秒數 |
 | `pointed_second_before_flip` | 翻第二張前 1 秒內有沒有指著那格 |
+| `spoken_names` | 情境④：這回合第一張翻開到下一回合第一張翻開之間，唸出牌名的次數（`speech.csv` 的 `speech.label`，否定句也算有唸）。這局沒有 `speech.csv` 時空白，不是 0 |
 | `pairs_before`、`unseen_before` | 這回合開始前已配對幾組、還有幾張沒翻過 |
-| `scenario`、`label_source` | 情境標註（`normal` / `fast` / `jumpy` / `repeat`）與來源（`sim_scenario` / `manual`） |
+| `scenario`、`label_source` | 情境標註（`normal` / `fast` / `jumpy` / `repeat` / `no_strategy`）與來源（`sim_scenario` / `manual`） |
 
 ## 3. `behavior_windows.csv`：一列 = 連續 4 個有效回合
 
@@ -102,10 +103,15 @@ python training/build_dataset.py data/sim -o training/output
 | `max_slot_repeat` | 情境③：視窗內同一格最多被翻幾次 |
 | `flip_spread` | 情境③：翻過的格位散多開，0–1。算法是 8 次翻牌兩兩格子距離（切比雪夫）的平均 ÷ 盤面最大距離；0 = 全翻同一格，越小越集中 |
 | `unseen_available` | 情境③：視窗結束時還有幾張沒翻過的牌。0 代表已經沒別處可找，重複翻是不得不的，訓練時要排除或另外處理 |
+| `speech_logged` | 情境④：這局有沒有語音紀錄（0/1） |
+| `spoken_names` | 情境④：視窗第一張翻開到下一回合第一張翻開之間唸出牌名的次數；沒有語音紀錄時空白 |
+| `pointing` | 情境④：同一段時間內指認（`point_start`）的次數；指著的那張在 2 秒內就被翻開的不算（伸手翻牌，`REACH_S`，同 speech/config.json 的 `reach_s`）。回合層的 `point_count` 等欄位不變 |
 | `window_label` | 視窗內回合的情境標註；不一致時為 `mixed` |
 | `label_source` | 標註來源 |
 
 視窗大小和規則門檻可以調：`--window 4 --min-opportunities 3 --min-skips 2 --min-repeats 1`。
+
+情境④的判斷規則在 `speech/mcd/no_strategy.py`：同一個視窗裡 `spoken_names`、`pointing`、`used_known` 都是 0，且 `known_opportunities` ≥ 1 就標記。它和這裡的視窗欄位用同樣的時間範圍與定義，`python speech/mcd/no_strategy.py <一局的資料夾>` 可離線重播一局。
 
 ## 訓練與評估
 

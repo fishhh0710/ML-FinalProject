@@ -53,3 +53,31 @@ $LASTEXITCODE
 | 配對與 GUI | 失配後等待蓋回，配對成功計一組。完成顯示 4/4。D 切換事件面板，Q/Esc 或關閉視窗後輸出檔可讀。 |
 
 人工標註至少保留事件類型、格位、牌號和錄影時間。比對時區分首次觀測與程式確認時間。
+
+## 2026-12-12 情境①時間＋盤面模型
+
+本次僅新增離線分析、模型訓練及事件接口，沒有更改影像辨識。最初使用系統 Python 執行 `python -m unittest discover -s tests -v`，因缺 `cv2` 無法載入 `test_handoff`。為保留原環境，在被忽略的 `test-output/fast-env/` 建立繼承現有套件的環境，僅在該環境安裝 OpenCV，再完成全套測試。
+
+```powershell
+python -m venv --system-site-packages test-output/fast-env
+.\test-output\fast-env\Scripts\python.exe -m pip install "opencv-contrib-python>=4.10,<5"
+.\test-output\fast-env\Scripts\python.exe -m unittest discover -s tests -v
+python training/audit_fast_data.py --include-remote-data --report docs/FAST_DATA_AUDIT.md
+python training/train_fast_model.py --include-remote-data
+python fast_detector.py training/output/fast/input_data/sim/fast/bill_20261205-235808 --out training/output/fast/bill_predictions.csv
+python fast_detector.py training/output/fast/input_data/sim/normal/bill_20261205-235326 --rows 4 --cols 4 --out training/output/fast/bill_normal_predictions.csv
+.\test-output\fast-env\Scripts\python.exe hand_tracking.py --help
+.\test-output\fast-env\Scripts\python.exe card_locator.py --help
+git diff --check
+```
+
+實際結果：
+
+- Python 3.13.9、NumPy 2.3.5、scikit-learn 1.7.2、joblib 1.5.2；隔離環境 OpenCV contrib 4.14.0.94。
+- 單元測試 **27/27 通過**，其中新增 9 項情境①測試。涵蓋剩餘配對／未知格、已知配對、單張揭露、第二張新牌號與未來蓋牌不洩漏到特徵、隱藏 layout／最後統計不進特徵、異常後停止、實拍時間代理 opt-in、人工 pause、整局切分和 CV、每局等權與模型訓練。
+- 所有遠端資料聯集 **131 局、3,589 回合**，包含本機原 120 局和 sim-game 額外 11 局；全事件時間順序、格位、牌號、labels、回合與配對總計檢查未發現不一致。明細見 [FAST_DATA_AUDIT](FAST_DATA_AUDIT.md)。
+- normal/fast 共 66 局、1,350 回合；train 53 局／1,125 回合，test 13 局／225 回合。時間＋盤面 Random Forest 的 test F1 0.816、時間模型 0.827、時間規則 0.840；沒有依 test 改選特徵或門檻。詳見 [FAST_MODEL_REPORT](FAST_MODEL_REPORT.md)。
+- fast 場次 CLI 輸出 34 回合、29 筆 flag；normal 場次 CLI 輸出 16 回合、0 筆 flag，兩者無重建異常。這是介面煙霧測試，不能取代保留測試集評估。
+- 新增 CLI 的 help、原兩個影像 CLI help 與 `git diff --check` 通過。模型、資料快照和預測檔都留在 git 忽略的本機輸出目錄。
+
+尚待人工驗證：同一局實體影片的翻面起點、正反例標註、確認時間與真實停頓的偏移，以及「已知配對而翻得快」是否應提醒。沒有逐回合真值前，不能宣稱模型已判斷看清楚、記憶或幼兒認知策略。

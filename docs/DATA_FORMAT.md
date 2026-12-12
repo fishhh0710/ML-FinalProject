@@ -87,3 +87,54 @@
 | `benchmark/rules_config.json`（進 repo） | — | 規則參數：`jumpy.variants.<變體>` 為 `min_opportunities, min_skip_rate, min_skipped, min_misses, recency, min_distinct`，`jumpy.tuning` 記錄選門檻的交叉驗證成績 |
 | `rule_predictions.csv`（`rules.py predict`，不進 repo） | 一個規則變體對一個視窗的判斷 | 預測檔欄位，另加 `reason`（中文判斷理由） |
 | `metrics.csv`、`cross_trigger.csv`、`errors.csv` | 評估輸出（不進 repo） | 視窗與整局層的 precision／recall／F1／AP、各標籤觸發率、判錯清單 |
+
+## Case 1 實驗輸出
+
+`training/run_case1.py` 沿用上述資料表，不變更原始事件格式。預設輸出到 `training/output/case1/`：
+
+- `dataset/`：由既有 `build_dataset.py` 重建的三份完整資料表。
+- `splits.csv`：`session_id,round_id,player,source,pause_s,label,split`，一列為 Case 1 有效回合；`label` 為 `normal` 或 `fast`，`split` 為 `train`、`validation` 或 `test`。
+- `test_predictions.csv`：上述回合識別與資料欄，加 `baseline_prediction,model_prediction,model_probability_fast`；一列為一個 test 回合，機率代表 fast。
+- `baseline_candidates.csv`：`threshold_s,f1_fast,precision_fast`，僅記錄 validation 的各候選規則結果。
+- `metrics.json`：seed、來源與類別數量、切分數量、輸入與程式 SHA256、版本、門檻，以及 validation／test 的 Accuracy、fast Precision／Recall／F1 與各類別明細。混淆矩陣列為真值、欄為預測，順序均為 `[normal, fast]`。
+- `model.json`：輸入欄、標準化 mean／scale、Logistic Regression coefficient／intercept、機率門檻及計算公式。
+
+玩家和場次欄只供追溯，不輸入模型。預設 seed 為 `113062213`，以回合隨機分層切分約 60%／20%／20%。實驗產物留在本機；方法和分數摘要見 [CASE1_REPORT](CASE1_REPORT.md)。
+
+## 情境①時間＋盤面狀態模型輸出
+
+此版本由 `training/train_fast_model.py` 產生，與上方舊 Case 1 分開保存。原始事件與上述三份 `build_dataset.py` 表格不變。預設輸出在 `training/output/fast/`，模型及執行產物留在本機。
+
+| 檔案 | 一列／內容 |
+|---|---|
+| `input_data/` | 本機與選定遠端分支資料的去重快照；不修改原始 `data/` |
+| `source_manifest.json`、`audit.json` | 每檔來源、Git ref commit、SHA256，以及全場次欄位／事件／回合品質盤點 |
+| `session_inventory.csv` | 一局：`session_id,player,source,scenario,board,events,rounds,known_partner_rounds,seen_second_rounds,issues,timeline_sha256` |
+| `round_features.csv` | 一個成功重建的兩翻回合，包含下方 17 個特徵及回合追溯欄 |
+| `splits.csv` | normal/fast 回合，加 `split`（train/test）及 `fold`（僅 train 為 0–4） |
+| `oof_predictions.csv` | 訓練折外預測：`variant,session_id,round_id,label,score,threshold` |
+| `test_predictions.csv` | 測試回合及各方法的 `<variant>_score,<variant>_flag`，另有 `time_rule_flag` |
+| `cross_predictions.csv` | jumpy/repeat 回合，加完整模型的 `score,flag`；無速度真值，不計準確率 |
+| `metrics.json`、`cv_candidates.json` | 選模、門檻、切分、測試與子群分數、版本、輸入及程式指紋 |
+| `fast_model.joblib` | schema_version=1、detector=fast、model、features、threshold、score_kind、training_timing_sources、seed、input_sha256、report |
+
+追溯欄為 `round_id,time_s,first_slot_id,second_slot_id,timing_source,session_id,player,source,board,scenario,label`，不直接輸入模型。`timing_source` 是 `sim_click`、`manual` 或 `confirmed_gap`；前兩者可用於訓練，後者只是相機確認時間差的代理量。
+
+17 個特徵：
+
+- `pause_s`：模擬點擊差或人工起點差，秒。相機沒有起點時僅能取得確認差；須明示 opt-in 才評分。
+- `n_cards,remaining_pairs,remaining_pair_ratio`：總張數、尚未配對對數、尚未配對張數占比。
+- `unseen_cards,unseen_ratio`：第一張揭露後仍未看過的張數與比例。
+- `known_unmatched_cards,known_pairs_available`：已看過且未配對張數、其中種類完整成對的組數。
+- `known_partner_available`：第一張的配對格位是否已知，0/1。
+- `first_seen_before,first_prev_flips`：第一張在這次揭露前是否看過及翻過次數。
+- `second_seen_before,second_prev_flips`：第二格在這次揭露前是否看過及翻過次數。
+- `used_known_partner,chose_known_nonpartner`：此次是否選中已知配對格位、是否選了已知不合的格位，0/1；沒有配對機會時前者為 0，須搭配 `known_partner_available` 解讀。
+- `partner_age_rounds`：已知配對牌上次出現距今幾回合，沒有已知配對時為 0。
+- `slot_distance`：兩格的切比雪夫距離除以盤面最大距離，0–1。
+
+盤面特徵在第一張揭露後、第二張新牌面加入歷史前計算。第二張牌的配對結果、後續蓋牌、隱藏 layout 與最後遊戲總計不作特徵。只翻一張就蓋回不成回合，但已看過的牌仍保留在已知歷史。輸出時間為第二張確認時間；沒有更動既有時間原點。
+
+`fast_detector.py` 的獨立預測 CSV 欄位為 `session_id,round_id,time_s,timing_source,prediction_available,score,threshold,flag,reason` 加上述 17 個特徵（`pause_s` 僅出現一次）。`score_kind` 由模型 bundle 說明；Random Forest 為 fast 機率，SVM 為決策分數，`flag = score >= threshold`。未允許確認時間代理時，`prediction_available=0`，`score,flag` 留空並註明原因。
+
+欄位與回合重建遇到時間逆序、缺牌號、未蓋回就翻、格位牌號變更等異常時會停止後續有效輸出，原因見 tracker.issues／盤點檔；不把資料不足當成正常。詳見 [FAST_MODEL_REPORT](FAST_MODEL_REPORT.md)。

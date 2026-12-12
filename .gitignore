@@ -12,3 +12,4 @@ test-output/
 !/benchmark/splits.csv
 benchmark/models/*
 !/benchmark/models/svm.joblib
+/training/output/

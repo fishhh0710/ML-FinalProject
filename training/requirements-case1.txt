@@ -1,0 +1,4 @@
+# Case 1 experiment; independent of camera/MediaPipe dependencies.
+numpy==2.3.5
+scikit-learn==1.7.2
+matplotlib==3.10.6

@@ -1,0 +1,87 @@
+{
+ "window": 4,
+ "jumpy": {
+  "variants": {
+   "a_rule": {
+    "min_opportunities": 3,
+    "min_skip_rate": 0.0,
+    "min_skipped": 2,
+    "min_misses": 1,
+    "recency": 0,
+    "min_distinct": 0
+   },
+   "base": {
+    "min_opportunities": 1,
+    "min_skip_rate": 0.25,
+    "min_skipped": 0,
+    "min_misses": 1,
+    "recency": 0,
+    "min_distinct": 0
+   },
+   "recent": {
+    "min_opportunities": 1,
+    "min_skip_rate": 0.25,
+    "min_skipped": 0,
+    "min_misses": 0,
+    "recency": 3,
+    "min_distinct": 0
+   },
+   "spread": {
+    "min_opportunities": 1,
+    "min_skip_rate": 0.25,
+    "min_skipped": 0,
+    "min_misses": 1,
+    "recency": 0,
+    "min_distinct": 5
+   },
+   "recent_spread": {
+    "min_opportunities": 1,
+    "min_skip_rate": 0.25,
+    "min_skipped": 0,
+    "min_misses": 0,
+    "recency": 3,
+    "min_distinct": 5
+   }
+  },
+  "tuning": {
+   "dataset": "benchmark/datasets/jumpy.csv",
+   "metric": "weighted_f1",
+   "cv_f1": {
+    "base": [
+     0.7342,
+     0.7434,
+     0.8304,
+     0.8173,
+     0.7479
+    ],
+    "recent": [
+     0.8239,
+     0.5753,
+     0.7969,
+     0.7707,
+     0.8124
+    ],
+    "spread": [
+     0.6735,
+     0.6604,
+     0.8007,
+     0.7739,
+     0.6586
+    ],
+    "recent_spread": [
+     0.7668,
+     0.5116,
+     0.7627,
+     0.7262,
+     0.7004
+    ]
+   },
+   "train_f1": {
+    "base": 0.8066,
+    "recent": 0.7795,
+    "spread": 0.7455,
+    "recent_spread": 0.7205
+   }
+  }
+ }
+}

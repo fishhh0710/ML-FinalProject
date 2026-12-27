@@ -1,0 +1,194 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setmainfont{Times New Roman}
+\setmonofont[Scale=0.88]{Consolas}
+\setCJKmainfont[AutoFakeBold=1.8]{PMingLiU}
+
+\usepackage[letterpaper, textwidth=5.95in, textheight=8.95in, top=0.95in, centering]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[font=small,labelfont=bf,skip=7pt]{caption}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{url}
+
+\definecolor{neuripsblue}{RGB}{24, 72, 138}
+\definecolor{rulegray}{RGB}{45, 45, 45}
+\definecolor{footergray}{RGB}{110, 110, 110}
+
+\usepackage[colorlinks=true,linkcolor=neuripsblue,citecolor=neuripsblue,urlcolor=neuripsblue]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{8pt}
+\linespread{1.20}
+\emergencystretch=1.5em
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.75em}{}
+\titlespacing*{\section}{0pt}{15pt plus 2pt minus 2pt}{6pt plus 1pt}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.65em}{}
+\titlespacing*{\subsection}{0pt}{10pt plus 1.5pt minus 1pt}{3pt plus 1pt}
+
+\setlist[itemize]{leftmargin=1.4em, itemsep=4pt, topsep=4pt}
+\setlist[enumerate]{leftmargin=1.4em, itemsep=4pt, topsep=4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize\color{footergray} 11510CS460200 Introduction to Machine Learning (NTHU) --- Group 24}
+\fancyfoot[R]{\footnotesize\color{footergray}\thepage}
+
+\begin{document}
+
+% --- NeurIPS-Style Header Block ---
+\begin{center}
+    {\color{rulegray}\rule{\textwidth}{3pt}}\\[8pt]
+    {\Large\bfseries Memory Card Detective: Multimodal Behavioral Scaffolding for Early-Childhood Physical Memory Card Games}\\[5pt]
+    {\color{rulegray}\rule{\textwidth}{1pt}}\\[10pt]
+    \textbf{江宇綸} \quad \textbf{姜語綺} \quad \textbf{邱宇晨} \quad \textbf{吳軍皞} \quad \textbf{陳柏余} \\[5pt]
+    Group 24 --- Interdisciplinary Track (with Early Childhood Education, KEE~100300) \\
+    Code Repository: \url{https://github.com/fishhh0710/ML-FinalProject}
+\end{center}
+
+\vspace{2pt}
+
+% --- Clean, Readable Abstract (11pt, ~80 words) ---
+\begin{center}
+    {\large\bfseries Abstract}
+\end{center}
+\begingroup
+\leftskip=0.25in
+\rightskip=0.25in
+In preschool memory card games, teachers see final match counts but rarely have time to observe \emph{how} each 4--6-year-old child attempts to remember across turns. We present \textbf{Memory Card Detective}, a physical-card scaffolding system combining overhead fiducial and hand tracking, offline Mandarin speech recognition, and real-time detectors for four strategy failures. Evaluated on 120 sessions under strict session-grouped splits, our benchmark shows timing rules beat ML on impulsive flipping, while SVMs and Random Forests are essential for unsystematic and fixated play.
+\par
+\endgroup
+
+\vspace{4pt}
+
+% --- Page 1 Visual Teaser ---
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig0_teaser.png}
+\caption{Physical tabletop setup and live scaffolding. (a) Overhead camera rig with our 16-card duplex AprilTag deck and laptop scoreboard. (b) Live vision overlay tracking 16 cards with a Scenario~3 Mandarin hint.}
+\label{fig:teaser}
+\end{figure}
+
+\section{Motivation \& Pedagogical Grounding}
+Ages 4--6 mark a formative period for \emph{executive functions}---inhibitory control, working memory, and cognitive flexibility~\cite{diamond2013executive}. Under Baddeley's working memory model~\cite{baddeley2000episodic}, children encode card identities and positions via two channels: the \emph{phonological loop} (naming pictures aloud) and the \emph{visuospatial sketchpad} (spatial pointing and layout). We keep physical cards instead of building a tablet app because physical pointing offloads working memory during spatial tracking~\cite{alibali1999function} and preserves tactile classroom interaction.
+
+Flavell~\cite{flavell1970developmental} and Bjorklund et al.~\cite{bjorklund1997utilization} show that young children often exhibit \emph{production} and \emph{utilization deficiencies}: they can execute memory strategies when cued, yet fail to deploy them spontaneously. Guided by Vygotsky's Zone of Proximal Development~\cite{vygotsky1978mind} and Wood, Bruner, and Ross's \emph{scaffolding} theory~\cite{wood1976role}, our Mandarin prompts cue \emph{how} to attend rather than giving away answers, and fade via escalating cooldowns once the child self-regulates. Table~\ref{tab:scenarios} maps the four failure scenarios co-designed with KEE~100300 to their developmental basis and detectors.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{4pt}
+\caption{Four Pedagogical Scenarios: Developmental Basis, Detectors, and Scaffolding Prompts}
+\label{tab:scenarios}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{3.45cm}>{\raggedright\arraybackslash}p{3.45cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\toprule
+\textbf{Scenario} & \textbf{Developmental Basis} & \textbf{Detector (4-Round Win.)} & \textbf{Mandarin Prompt (Gloss)} \\
+\midrule
+(1) Fast Flipping & Weak inhibitory control~\cite{diamond2013executive}; short visual encoding & Pause-time rule ($\le 0.437\text{ s}$ sim / $\le 1.0\text{ s}$ cam) & Slow down, observe color and shape, and try naming it aloud. \\
+(2) Jumpy Flipping & Unsystematic spatial search; visuospatial overload~\cite{baddeley2000episodic} & 9-feature Linear SVM + sweep guard ($\text{order} < 0.85$) & Jumping around makes it hard to remember; flip left-to-right in order. \\
+(3) Repeat / Fixation & Perseveration and rigid set-shifting~\cite{zelazo2006dimensional,diamond2013executive} & 16-feature Random Forest + tight-quadrant rule & Flipping the same card or area gets you stuck; try other areas. \\
+(4) No Strategy & Verbal/gesture production deficiency~\cite{flavell1970developmental,alibali1999function} & Multimodal rule (0 spoken labels, 0 pointing dwells, $\ge 1$ miss) & Say the animal/fruit aloud or point at its spot to remember better. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{System Design}
+Fig.~\ref{fig:arch} shows the unified pipeline shared by our physical tabletop camera and desktop mouse simulator (full implementation details are in our repository).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/fig1_system_architecture.png}
+\caption{End-to-end multimodal architecture sharing one event schema across physical sensing and the mouse simulator.}
+\label{fig:arch}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Vision \& 16-Card Duplex Deck:} Overhead MediaPipe Hands~\cite{zhang2020mediapipe} and dual-corner AprilTags~\cite{olson2011apriltag} recover card poses even when a hand covers one tag. Unique back tags enable movement-tolerant tracking on wooden desks without pre-game calibration. ROI cropping and parallel execution cut $1080\text{p}$ CPU latency $42.7\times$ ($1587.5 \rightarrow 37.2\text{ ms}$, $26.9\text{ FPS}$).
+    \item \textbf{Offline Mandarin Speech:} VAD + \texttt{faster-whisper}~\cite{radford2023whisper} timestamps each spoken card name at \emph{speech start} so transcription latency ($\sim 1\text{ s}$) never misassigns labels to the next turn, paired with tone-stripped Pinyin alias matching and negation filtering.
+    \item \textbf{Detectors \& Conflict Arbitration:} Rules, Linear SVMs~\cite{cortes1995support}, and Random Forests~\cite{breiman2001random} (\texttt{scikit-learn}~\cite{pedregosa2011scikit}) run over 4-round windows. Because detectors co-fire ($76\text{--}89\%$ overlap between Scenarios~2 and~3), \texttt{LivePrompter} enforces priority $(3) \rightarrow (1) \rightarrow (4) \rightarrow (2)$, match-safe gating, escalating cooldowns ($4 \rightarrow 6 \rightarrow 8$ rounds, $\ge 15\text{ s}$), and a $3\text{ s}$ post-round speech wait.
+\end{itemize}
+
+\section{Experiments \& Real-World Validation}
+
+\textbf{Leakage-Free Benchmark.} We evaluate on 120 simulated sessions (2,940 four-round windows) across two human mouse players and one scripted bot (\texttt{Yu}, reported separately) on 5 board sizes. Because adjacent windows share $75\%$ of their rounds, naive random window splitting leaks same-session neighbors and inflates 1-NN F1 by $+0.10$ (Fast), $+0.07$ (Jumpy), and $+0.04$ (Repeat). We enforce a strict session-grouped 80/20 split and 5-fold CV with equalized session weights.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.22}
+\caption{Unified 3-Scenario Benchmark on Held-Out Test Split (Human vs.\ Scripted Bot \textit{Yu})}
+\label{tab:unified_benchmark}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Scenario} & \textbf{Method} & \textbf{Human F1} & \textbf{Human AP} & \textbf{Human FPR} & \textbf{Human Sess.\ F1} & \textbf{\textit{Yu} F1} & \textbf{All F1} \\
+\midrule
+(1) Fast & Rule ($\le 0.437\text{ s}$) & \textbf{0.854} & 0.888 & \textbf{17.4\%} & \textbf{0.889} & 0.833 & \textbf{0.849} \\
+(1) Fast & Linear SVM ($C=0.1$, pause+context) & 0.704 & \textbf{0.908} & 100.0\% & 0.667 & \textbf{1.000} & 0.761 \\
+\midrule
+(2) Jumpy & Rule (\texttt{a\_rule}, 71\% cov.) & \textbf{0.786} & 0.829 & 57.1\% & 0.727 & \textbf{0.989} & \textbf{0.859} \\
+(2) Jumpy & Rule (\texttt{recent\_spread}, 85\% cov.) & 0.733 & 0.781 & 51.7\% & 0.800 & 0.819 & 0.760 \\
+(2) Jumpy & Linear SVM ($C=1$, 9 feat., 100\% cov.) & 0.764 & \textbf{0.873} & \textbf{34.8\%} & \textbf{1.000} & 0.948 & 0.832 \\
+\midrule
+(3) Repeat & Rule (\texttt{rule\_owner}) & 0.530 & 0.753 & \textbf{2.9\%} & 0.400 & 0.968 & 0.779 \\
+(3) Repeat & Random Forest (\texttt{leaf=5}, 16 feat.) & \textbf{0.842} & \textbf{0.935} & 17.4\% & \textbf{1.000} & \textbf{1.000} & \textbf{0.920} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Table~\ref{tab:unified_benchmark} shows distinct model trade-offs across scenarios:
+\begin{itemize}
+    \item \textbf{Scenario~1:} The timing rule beats ML (Human F1 $0.854$ vs.\ $0.704$); round-level ablation confirms adding board context drops F1 ($0.840 \rightarrow 0.816$) and nearly doubles normal FPR ($25.5\% \rightarrow 43.1\%$).
+    \item \textbf{Scenario~2:} Our 9-feature Linear SVM achieves $100\%$ coverage (rules abstain $15\text{--}29\%$), cuts normal FPR ($57.1\% \rightarrow 34.8\%$), and reaches $1.000$ Human Session F1.
+    \item \textbf{Scenario~3:} Our 16-feature Random Forest + tight-quadrant rule lifts Human Window F1 from $0.530$ to $\mathbf{0.842}$ (AP $0.935$, Session F1 $1.000$).
+\end{itemize}
+
+\textbf{Playtest, Speedup \& Live Tabletop.} Across 8 simulated child personas (20 games each, Fig.~\ref{fig:playtest_speedup}), well-regulated players trigger $0.0\text{--}0.1$ prompts/game and adapting players receive $1.3\text{--}1.6$ hints; all 156 automated tests pass. Dual-camera tabletop recordings verify live Scenarios~1--4 triggers and real-time Whisper speech suppression (Fig.~\ref{fig:livedemo}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig_playtest_and_speedup.png}
+\caption{(a) Average prompts per 16-card game across 8 simulated child personas. (b) Real-time $1080\text{p}$ CPU latency reduction ($42.7\times$ speedup).}
+\label{fig:playtest_speedup}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.80\textwidth]{figures/fig7_live_demo_grid.png}
+\caption{Dual-camera physical tabletop demonstrations showing real-time triggers of Scenarios~1--4 on the live scoreboard and overlay.}
+\label{fig:livedemo}
+\end{figure}
+
+\section{Limitations}
+Models were trained on adult mouse-simulated play and tested with adult speakers; calibrating timing thresholds and speech recognition for 4--6-year-old children in noisy preschool classrooms remains next-step validation.
+
+\section*{Author Contributions \& Acknowledgments}
+All five team members contributed equally (\textbf{20\% each}, totaling \textbf{100\%}):
+\begin{itemize}
+    \item \textbf{江宇綸 (20\%):} Initial hand tracking, leakage-free benchmark, Scenario~2 rule/SVM detector, simulation data (40 sessions).
+    \item \textbf{姜語綺 (20\%):} Mouse simulator, \texttt{LivePrompter} arbitration, speech integration, unified benchmark, 8-child playtest, scripted data (40 sessions).
+    \item \textbf{邱宇晨 (20\%):} Offline Mandarin ASR (VAD + \texttt{faster-whisper}), Pinyin matcher and negation parser, Scenario~4 detector, web demo, speech tests.
+    \item \textbf{吳軍皞 (20\%):} Scenario~1 dataset audit, timing vs.\ context feature ablation, Scenario~1 detector, simulation data (40 sessions).
+    \item \textbf{陳柏余 (20\%):} Physical card tracking, Scenario~3 Random Forest detector, 16-card duplex deck, $42.7\times$ CPU optimization, light UI, simulation data (11 sessions).
+\end{itemize}
+We thank Prof.\ Po-Chih Kuo and the TAs of \emph{Introduction to Machine Learning} (11510CS460200) at NTHU, and our Early Childhood Education collaborators (KEE~100300) for co-designing the scenarios, Mandarin prompts, and poster.
+
+\begingroup
+\small
+\setlength{\bibsep}{4pt}
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\endgroup
+
+\end{document}
